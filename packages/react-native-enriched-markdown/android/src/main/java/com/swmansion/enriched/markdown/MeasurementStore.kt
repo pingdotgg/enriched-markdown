@@ -52,6 +52,7 @@ import com.swmansion.enriched.markdown.utils.text.extensions.hasMathInlineSpans
 import com.swmansion.enriched.markdown.utils.text.extensions.replaceMathSpansWithPlaceholders
 import com.swmansion.enriched.markdown.utils.text.span.hasWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
+import com.swmansion.enriched.markdown.utils.text.view.inViewSpanOrder
 import com.swmansion.enriched.markdown.utils.text.view.isAdoptedText
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
@@ -1320,7 +1321,7 @@ object MeasurementStore {
   ): StaticLayout {
     val builder =
       StaticLayout.Builder
-        .obtain(content, 0, content.length, paint, widthPx)
+        .obtain(inViewSpanOrder(content), 0, content.length, paint, widthPx)
         .setIncludePad(false)
         .setLineSpacing(0f, 1f)
 
