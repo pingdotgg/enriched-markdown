@@ -4,6 +4,7 @@
 #import "ENRMAccessibilityLabels.h"
 #import "ENRMAsyncRenderCoordinator.h"
 #import "ENRMContextMenuTextView+macOS.h"
+#import "ENRMHighlightCoordinator.h"
 #import "ENRMImageAttachment.h"
 #import "ENRMLaidOutSize.h"
 #import "ENRMLatexErrorCoordinator.h"
@@ -17,6 +18,7 @@
 #import "ENRMSpoilerTapUtils.h"
 #import "ENRMStreamingEffectsProps.h"
 #import "ENRMStreamingPacer.h"
+#import "ENRMTextHighlightProps.h"
 #import "ENRMTextInteractionUtils.h"
 #import "ENRMTextRenderCache.h"
 #import "ENRMTextRenderer.h"
@@ -179,6 +181,9 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
   std::shared_ptr<const std::string> _laidOutMarkdown;
 
   ENRMLatexErrorCoordinator *_latexErrorCoordinator;
+
+  ENRMHighlightCoordinator *_highlightCoordinator;
+  BOOL _enableRenderedTextChange;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
@@ -384,6 +389,17 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
     _tableStreamingMode = ENRMTableStreamingModeProgressive;
     _codeBlockStreamingMode = ENRMCodeBlockStreamingModeProgressive;
     _mediaStreamingMode = ENRMMediaStreamingModeProgressive;
+
+    _highlightCoordinator = [[ENRMHighlightCoordinator alloc] initWithHost:self];
+    __weak __typeof(self) weakHighlightSelf = self;
+    _highlightCoordinator.onLayout = ^(NSArray<ENRMHighlightRect *> *rects) {
+      __typeof(self) strongSelf = weakHighlightSelf;
+      if (!strongSelf)
+        return;
+      auto emitter = std::static_pointer_cast<EnrichedMarkdownTextEventEmitter const>(strongSelf->_eventEmitter);
+      if (emitter)
+        ENRMEmitHighlightLayout(*emitter, rects);
+    };
 
     _fontScaleObserver = [[FontScaleObserver alloc] init];
     _textRenderCache = [[ENRMTextRenderCache alloc] init];
@@ -742,6 +758,11 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
     }
   }
 
+  if ([_highlightCoordinator setBlockViews:@[ _textView ]] && _enableRenderedTextChange) {
+    [self emitRenderedTextChange];
+  }
+  [_highlightCoordinator reportLayout];
+
   if (_textView.hidden) {
     dispatch_async(dispatch_get_main_queue(), ^{ self->_textView.hidden = NO; });
   }
@@ -769,6 +790,7 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
 {
   [super layoutSubviews];
   [_spoilerManager updateIfNeeded];
+  [_highlightCoordinator reportLayout];
 }
 #endif
 
@@ -807,6 +829,13 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
   [((ENRMMarkdownTextView *)_textView).streamingEffects finishAt:CACurrentMediaTime()];
   [(ENRMMarkdownTextView *)_textView streamingEffectsChanged];
 #endif
+}
+
+- (void)emitRenderedTextChange
+{
+  auto emitter = std::static_pointer_cast<EnrichedMarkdownTextEventEmitter const>(_eventEmitter);
+  if (emitter)
+    ENRMEmitRenderedTextChange(*emitter, _highlightCoordinator);
 }
 
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps
@@ -920,6 +949,17 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
   _enableImagePress = newViewProps.enableImagePress;
   _enableTextPress = newViewProps.enableTextPress;
   _enableCodeBlockPress = newViewProps.enableCodeBlockPress;
+
+  if (ENRMTextHighlightPropsChanged(oldViewProps.highlights, newViewProps.highlights)) {
+    _highlightCoordinator.highlights = ENRMTextHighlightsFromProps(newViewProps.highlights);
+  }
+  if (newViewProps.enableRenderedTextChange != oldViewProps.enableRenderedTextChange) {
+    _enableRenderedTextChange = newViewProps.enableRenderedTextChange;
+    // A listener added after the first render still hears about it.
+    if (_enableRenderedTextChange && _renderedMarkdown != nil) {
+      [self emitRenderedTextChange];
+    }
+  }
 
   if (ENRMLinkContextMenuItemsChanged(oldViewProps.linkContextMenuItems, newViewProps.linkContextMenuItems)) {
     _linkContextMenus.entries = ENRMLinkContextMenuEntriesFromProps(newViewProps.linkContextMenuItems);
@@ -1174,6 +1214,8 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
   _accessibilityNeedsRebuild = NO;
   [_spoilerManager removeAllOverlays];
   _spoilerManager = nil;
+  [_highlightCoordinator reset];
+  _enableRenderedTextChange = NO;
   if (_textView != nil) {
     ENRMSetAttributedText(_textView, [[NSAttributedString alloc] initWithString:@""]);
     _textView.hidden = YES;
