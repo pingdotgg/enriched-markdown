@@ -57,6 +57,10 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 @property (nonatomic, strong) ENRMDynamicBlockProps *dynamicProps;
 @property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 
+#if !TARGET_OS_OSX
+- (NSArray<UIAction *> *)tableCopyActions;
+#endif
+
 @property (nonatomic, readonly) NSUInteger rowCount;
 
 #if !TARGET_OS_OSX
