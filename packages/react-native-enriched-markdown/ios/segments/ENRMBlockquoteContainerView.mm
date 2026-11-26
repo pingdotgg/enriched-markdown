@@ -836,12 +836,8 @@ static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoi
     NSString *url = nil;
     if ([hit isKindOfClass:[UITextView class]])
       url = linkURLAtPoint((UITextView *)hit, point);
-    else if ([hit isKindOfClass:[ENRMTableIOSGridView class]]) {
-      ENRMTableIOSGridView *grid = (ENRMTableIOSGridView *)hit;
-      if ([grid isSelectingCellAtPoint:point])
-        return nil;
-      url = [grid linkAtPoint:point].url;
-    }
+    else if ([hit isKindOfClass:[ENRMTableIOSGridView class]])
+      return nil; // The nested table owns both cell selection and its blank-space menu.
     if ([self.dynamicProps.linkContextMenus hasMenuForURL:url])
       return nil;
     hit = hit.superview;
