@@ -8,6 +8,7 @@
 #import "ENRMLaidOutSize.h"
 #import "ENRMLatexErrorCoordinator.h"
 #import "ENRMLinkContextMenus.h"
+#import "ENRMLinkPillText.h"
 #import "ENRMLinkRegexProps.h"
 #import "ENRMMarkdownParser.h"
 #import "ENRMMarkdownTextView.h"
@@ -700,9 +701,9 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
                  withAttributedString:result.patchTail];
     [storage endEditing];
   } else if (attributedText) {
+    // Replacing the whole storage invalidates its layout already. Invalidating it again would drop the
+    // layout the text view makes while setting the text, and lay it out twice.
     _textView.attributedText = attributedText;
-    [_textView.layoutManager invalidateLayoutForCharacterRange:NSMakeRange(0, attributedText.length)
-                                          actualCharacterRange:NULL];
   }
   // Otherwise the view shows this text already (the cache handed the same segment back).
   _renderedRevision = result.revision;
@@ -819,14 +820,6 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
     _config = [[StyleConfig alloc] init];
     [_config setFontScaleMultiplier:_fontScaleObserver.effectiveFontScale];
     _spoilerManager = [[ENRMSpoilerOverlayManager alloc] initWithTextView:_textView config:_config];
-  }
-
-  if (newViewProps.selectionClipboardConfig != oldViewProps.selectionClipboardConfig) {
-    NSString *clipboardJSON = [NSString stringWithUTF8String:newViewProps.selectionClipboardConfig.c_str()];
-    id clipboard = [NSJSONSerialization JSONObjectWithData:[clipboardJSON dataUsingEncoding:NSUTF8StringEncoding]
-                                                   options:0
-                                                     error:nil];
-    _config.selectionClipboard = [clipboard isKindOfClass:NSDictionary.class] ? clipboard : nil;
   }
 
   if (applyMarkdownStyleToConfig(_config, newViewProps.markdownStyle, oldViewProps.markdownStyle)) {
@@ -1016,6 +1009,10 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
     [(ENRMMarkdownTextView *)_textView streamingEffectsChanged];
   }
 #endif
+
+  if (newViewProps.copyLinksAs != oldViewProps.copyLinksAs) {
+    [_config setCopyLinksAsMarkdown:newViewProps.copyLinksAs == "markdown"];
+  }
 
   if (newViewProps.spoilerOverlay != oldViewProps.spoilerOverlay) {
     NSString *modeStr = [[NSString alloc] initWithUTF8String:newViewProps.spoilerOverlay.c_str()];
@@ -1279,7 +1276,7 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownTextCls(void)
 - (ENRMSelectionCopyHandler)selectionCopyHandler
 {
   __weak EnrichedMarkdownText *weakSelf = self;
-  return ^(NSString *text, NSString *format, NSRange range) {
+  return ^(NSString *text, NSString *format, NSRange range, NSString *markdown) {
     EnrichedMarkdownText *strongSelf = weakSelf;
     if (!strongSelf)
       return;
@@ -1290,6 +1287,7 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownTextCls(void)
           .format = std::string(format.UTF8String),
           .selectionStart = (int)range.location,
           .selectionEnd = (int)NSMaxRange(range),
+          .markdown = std::string(markdown.UTF8String ?: ""),
       });
   };
 }
@@ -1345,8 +1343,10 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownTextCls(void)
   // Skip while text is selected so the tap only clears the selection.
   if (_enableTextPress && !hadSelection) {
     NSUInteger index = textPressIndexAtTapLocation(textView, recognizer);
-    if (index != NSNotFound)
-      [self emitTextPress:index text:ENRMGetAttributedText(textView).string];
+    if (index != NSNotFound) {
+      NSString *text = ENRMStringByExpandingLinkPillsAtIndex(ENRMGetAttributedText(textView), &index);
+      [self emitTextPress:index text:text];
+    }
   }
 }
 

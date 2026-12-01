@@ -8,7 +8,6 @@
 #import "RenderContext.h"
 #import "RendererFactory.h"
 #import "StyleConfig.h"
-#import <React/RCTFont.h>
 
 #if !TARGET_OS_OSX
 static BOOL ENRMRangeHasAttribute(NSAttributedString *text, NSRange range, NSAttributedStringKey key)
@@ -77,6 +76,7 @@ static NSRange ENRMPrependLinkIcon(NSMutableAttributedString *output, NSRange ra
   NSMutableAttributedString *inserted = [[NSMutableAttributedString alloc] initWithString:@"\uFFFC\u2060"
                                                                                attributes:prefix];
   [inserted addAttribute:NSAttachmentAttributeName value:icon range:NSMakeRange(0, 1)];
+  [inserted addAttribute:ENRMLinkIconJoinerAttributeName value:@YES range:NSMakeRange(1, 1)];
   [output insertAttributedString:inserted atIndex:range.location];
   return NSMakeRange(range.location, range.length + inserted.length);
 }
@@ -139,13 +139,7 @@ static NSRange ENRMPrependLinkIcon(NSMutableAttributedString *output, NSRange ra
                             if (linkFontFamily.length > 0) {
                               UIFont *currentFont = attrs[NSFontAttributeName];
                               if (currentFont) {
-                                UIFont *linkFont = [ENRMFont updateFont:currentFont
-                                                             withFamily:linkFontFamily
-                                                                   size:nil
-                                                                 weight:nil
-                                                                  style:nil
-                                                                variant:nil
-                                                        scaleMultiplier:1.0];
+                                UIFont *linkFont = ENRMUpdateFont(currentFont, linkFontFamily, nil, nil, nil, 1.0);
                                 if (linkFont && ![currentFont isEqual:linkFont]) {
                                   newAttributes[NSFontAttributeName] = linkFont;
                                 }

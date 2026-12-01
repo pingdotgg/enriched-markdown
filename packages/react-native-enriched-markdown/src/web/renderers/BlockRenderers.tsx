@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { extractNodeText, filenameFromUrl } from '../utils';
 import type {
@@ -7,6 +8,7 @@ import type {
   RendererMap,
 } from '../types';
 import { toHeadingLevel } from '../styles';
+import { withPillLineHeight } from '../linkPills';
 import { KaTeXRenderer } from './KaTeXRenderer';
 import {
   ADMONITION_ICON_PATHS,
@@ -16,12 +18,25 @@ import {
   DEFAULT_ADMONITION_TITLES,
   type AdmonitionType,
 } from '../../admonitionDefaults';
-import { ENRM_ADMONITION_CLASS } from '../globalStyles';
+import {
+  ENRM_ADMONITION_CLASS,
+  ENRM_SPOILER_IMAGE_CLASS,
+  ENRM_SPOILER_IMAGE_COVER_CLASS,
+} from '../globalStyles';
+import {
+  ConcealedSpoilerContext,
+  ImageOnlySpoilerContext,
+  InsideLinkContext,
+} from './ConcealedSpoilerContext';
+
+const LIST_ITEM_PARAGRAPH_STYLE: CSSProperties = { display: 'block' };
 
 function ParagraphRenderer({
   node,
+  style,
   styles,
   parentType,
+  index,
   capabilities,
   renderChildren,
 }: RendererProps) {
@@ -42,15 +57,39 @@ function ParagraphRenderer({
   if (isImageOnly) return <>{renderChildren(node)}</>;
 
   if (inQuote) {
-    return <p style={styles.paragraphInBlockquote}>{renderChildren(node)}</p>;
+    return (
+      <p
+        style={withPillLineHeight(
+          styles.paragraphInBlockquote,
+          style,
+          node,
+          style.paragraph.lineHeight
+        )}
+      >
+        {renderChildren(node)}
+      </p>
+    );
   }
 
+  // The list item raises its own line height for pills.
   if (parentType === 'ListItem') {
-    return <span>{renderChildren(node)}</span>;
+    return (
+      <span style={index ? LIST_ITEM_PARAGRAPH_STYLE : undefined}>
+        {renderChildren(node)}
+      </span>
+    );
   }
 
   return (
-    <p style={styles.paragraph} dir={capabilities.blockDir}>
+    <p
+      style={withPillLineHeight(
+        styles.paragraph,
+        style,
+        node,
+        style.paragraph.lineHeight
+      )}
+      dir={capabilities.blockDir}
+    >
       {renderChildren(node)}
     </p>
   );
@@ -58,13 +97,22 @@ function ParagraphRenderer({
 
 function HeadingRenderer({
   node,
+  style,
   styles,
   capabilities,
   renderChildren,
 }: RendererProps) {
   const Tag = toHeadingLevel(node.attributes?.level ?? '1');
   return (
-    <Tag style={styles[Tag]} dir={capabilities.blockDir}>
+    <Tag
+      style={withPillLineHeight(
+        styles[Tag],
+        style,
+        node,
+        style[Tag].lineHeight
+      )}
+      dir={capabilities.blockDir}
+    >
       {renderChildren(node)}
     </Tag>
   );
@@ -251,6 +299,9 @@ function ImageRenderer({
   callbacks,
   capabilities,
 }: RendererProps) {
+  const isConcealed = useContext(ConcealedSpoilerContext);
+  const isInsideLink = useContext(InsideLinkContext);
+  const isInImageOnlySpoiler = useContext(ImageOnlySpoilerContext);
   const url = node.attributes?.url;
   if (!url) return null;
 
@@ -265,17 +316,35 @@ function ImageRenderer({
   const title = node.attributes?.title;
   const markdownAlt = extractNodeText(node).trim();
   const alt = markdownAlt || title || filenameFromUrl(url) || 'Image';
-  const imgStyle = node.attributes?.isInline
-    ? styles.inlineImage
-    : styles.image;
+  const isInline = node.attributes?.isInline === true;
+  const baseStyle = isInline ? styles.inlineImage : styles.image;
+  let imgStyle: CSSProperties = baseStyle;
+  if (isInImageOnlySpoiler) {
+    imgStyle = { ...imgStyle, opacity: isConcealed ? 0 : 1 };
+    if (isInline) {
+      imgStyle = { ...imgStyle, display: 'block', verticalAlign: undefined };
+    }
+  }
 
   const interactive =
     callbacks.onImagePress != null &&
-    parentType !== 'Link' &&
+    !isConcealed &&
+    !isInsideLink &&
     parentType !== 'TableCell' &&
     parentType !== 'TableHeaderCell';
   if (!interactive) {
-    return <img src={src} alt={alt} title={title} style={imgStyle} />;
+    const img = (
+      <img
+        src={src}
+        alt={alt}
+        title={title}
+        style={imgStyle}
+        className={isInImageOnlySpoiler ? ENRM_SPOILER_IMAGE_CLASS : undefined}
+      />
+    );
+    return isInImageOnlySpoiler
+      ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+      : img;
   }
 
   const press = () => callbacks.onImagePress?.({ url, altText: markdownAlt });
@@ -287,18 +356,62 @@ function ImageRenderer({
     }
   };
 
-  return (
+  const img = (
     <img
       src={src}
       alt={alt}
       title={title}
       style={imgStyle}
+      className={isInImageOnlySpoiler ? ENRM_SPOILER_IMAGE_CLASS : undefined}
       role="button"
       tabIndex={0}
       aria-label={alt}
       onClick={press}
       onKeyDown={handleKeyDown}
     />
+  );
+  return isInImageOnlySpoiler
+    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+    : img;
+}
+
+function withSpoilerCover(
+  img: ReactNode,
+  imgStyle: CSSProperties,
+  isInline: boolean,
+  isConcealed: boolean,
+  styles: RendererProps['styles']
+): ReactNode {
+  const boxStyle: CSSProperties = isInline
+    ? {
+        position: 'relative',
+        display: 'inline-block',
+        verticalAlign: imgStyle.verticalAlign,
+        lineHeight: 0,
+      }
+    : {
+        position: 'relative',
+        display: 'block',
+        width: imgStyle.width === '100%' ? '100%' : 'fit-content',
+        maxWidth: '100%',
+      };
+  const coverStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: styles.spoiler.backgroundColor,
+    borderRadius: styles.spoiler.borderRadius,
+    opacity: isConcealed ? 1 : 0,
+    pointerEvents: 'none',
+  };
+  return (
+    <span style={boxStyle}>
+      {img}
+      <span
+        className={ENRM_SPOILER_IMAGE_COVER_CLASS}
+        style={coverStyle}
+        aria-hidden
+      />
+    </span>
   );
 }
 

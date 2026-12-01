@@ -1,7 +1,6 @@
 #import "FontUtils.h"
 #import "RenderContext.h"
 #import <React/RCTFont.h>
-#import <React/RCTUtils.h>
 
 UIFont *cachedFontFromBlockStyle(BlockStyle *blockStyle, RenderContext *context)
 {
@@ -14,17 +13,13 @@ UIFont *cachedFontFromBlockStyle(BlockStyle *blockStyle, RenderContext *context)
   return [context cachedFontForSize:blockStyle.fontSize family:blockStyle.fontFamily weight:blockStyle.fontWeight];
 }
 
-CGFloat RCTFontSizeMultiplierWithMax(CGFloat maxFontSizeMultiplier)
+CGFloat ENRMCapFontScale(CGFloat fontScale, CGFloat maxFontSizeMultiplier)
 {
-  CGFloat multiplier = RCTFontSizeMultiplier();
-
-  // Apply maxFontSizeMultiplier cap if >= 1.0
   // Values < 1.0 (including 0 and NaN) mean no cap is applied
   if (!isnan(maxFontSizeMultiplier) && maxFontSizeMultiplier >= 1.0) {
-    return fmin(maxFontSizeMultiplier, multiplier);
+    return fmin(maxFontSizeMultiplier, fontScale);
   }
-
-  return multiplier;
+  return fontScale;
 }
 
 UIFontWeight ENRMFontWeightFromString(NSString *weightString)
@@ -63,32 +58,39 @@ UIFontWeight ENRMFontWeightFromString(NSString *weightString)
   return UIFontWeightRegular;
 }
 
-@implementation ENRMFont
+#if !TARGET_OS_OSX
+// The same table as Fabric's RCTFontUtils, matched case-insensitively like it.
+static UIFontDescriptorSystemDesign _Nullable ENRMSystemDesignForFamily(NSString *_Nullable family)
+{
+  static NSDictionary<NSString *, UIFontDescriptorSystemDesign> *designs;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    designs = @{
+      @"system-ui" : UIFontDescriptorSystemDesignDefault,
+      @"ui-sans-serif" : UIFontDescriptorSystemDesignDefault,
+      @"ui-serif" : UIFontDescriptorSystemDesignSerif,
+      @"ui-rounded" : UIFontDescriptorSystemDesignRounded,
+      @"ui-monospace" : UIFontDescriptorSystemDesignMonospaced,
+    };
+  });
+  return family.length > 0 ? designs[family.lowercaseString] : nil;
+}
+#endif
 
-+ (UIFont *)updateFont:(UIFont *)font
-            withFamily:(NSString *)family
-                  size:(NSNumber *)size
-                weight:(NSString *)weight
-                 style:(NSString *)style
-               variant:(NSArray *)variant
-       scaleMultiplier:(CGFloat)scaleMultiplier
+UIFont *ENRMUpdateFont(UIFont *font, NSString *family, NSNumber *size, NSString *weight, NSString *style,
+                       CGFloat scaleMultiplier)
 {
 #if !TARGET_OS_OSX
-  // A restyled run (bold or italic inside code) passes its current font and no family. The system
-  // monospaced face has a hidden family name that RCTFont does not recognise.
-  BOOL systemMonospaced = family ? [family isEqualToString:@"ui-monospace"]
-                                 : (font && [font.familyName hasPrefix:@"."] &&
-                                    (font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitMonoSpace));
-  if (systemMonospaced) {
+  UIFontDescriptorSystemDesign design = ENRMSystemDesignForFamily(family);
+  if (design) {
     UIFont *base = [RCTFont updateFont:font
                             withFamily:@"System"
                                   size:size
                                 weight:weight
                                  style:style
-                               variant:variant
+                               variant:nil
                        scaleMultiplier:scaleMultiplier];
-    UIFontDescriptor *descriptor =
-        [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignMonospaced];
+    UIFontDescriptor *descriptor = [base.fontDescriptor fontDescriptorWithDesign:design];
     return descriptor ? [UIFont fontWithDescriptor:descriptor size:base.pointSize] : base;
   }
 #endif
@@ -97,8 +99,6 @@ UIFontWeight ENRMFontWeightFromString(NSString *weightString)
                         size:size
                       weight:weight
                        style:style
-                     variant:variant
+                     variant:nil
              scaleMultiplier:scaleMultiplier];
 }
-
-@end

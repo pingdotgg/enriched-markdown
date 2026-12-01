@@ -21,12 +21,13 @@ import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
 import com.swmansion.enriched.markdown.utils.text.view.repaintSpan
 import java.lang.ref.WeakReference
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Draws a link variant's inline icon in front of the link's first character, which it
+ * Draws a link variant's inline icon in front of the link's first word, which it
  * covers and draws itself. Nothing is inserted into the text, so copy, export and
  * accessibility read the link as it is, and the rest of the link wraps as ordinary text.
  */
@@ -72,13 +73,17 @@ class LinkIconSpan(
     get() = if (reservesIconSlot) fontSize * ICON_SLOT_RATIO else 0f
 
   // A replacement span's paint gets the metric-affecting spans but none of the draw-only ones
-  // (the link's color, a strikethrough), so the covered word applies those at its start itself.
+  // (the link's color, a strikethrough, its background), so the covered word applies those at its
+  // start itself.
   private fun TextPaint.applyCharacterStyles(
     source: Paint,
     text: CharSequence,
     start: Int,
   ): TextPaint {
-    set(source)
+    // TextPaint.set(TextPaint) is an overload, so a TextPaint typed as Paint would lose its baseline shift.
+    if (source is TextPaint) set(source) else set(source)
+    // Start without a background, so only the word's own spans set one.
+    bgColor = 0
     val spanned = text as? Spanned
     if (spanned == null) {
       link.updateDrawState(this)
@@ -89,7 +94,6 @@ class LinkIconSpan(
         if (spanned.getSpanStart(span) <= start) span.updateDrawState(this)
       }
     }
-    bgColor = 0
     return this
   }
 
@@ -105,10 +109,19 @@ class LinkIconSpan(
     val labelPaint = TextPaint().apply { set(paint) }
     fm?.let {
       val metrics = labelPaint.fontMetricsInt
-      it.ascent = min(it.ascent, metrics.ascent)
-      it.descent = max(it.descent, metrics.descent)
-      it.top = min(it.top, metrics.top)
-      it.bottom = max(it.bottom, metrics.bottom)
+      var ascent = metrics.ascent
+      var descent = metrics.descent
+      if (slotWidth > 0f) {
+        // The icon is a font-size square centred on the text, so in a smaller superscript it is the taller of the two.
+        val iconTop = (metrics.ascent + metrics.descent - fontSize) / 2
+        ascent = min(ascent, floor(iconTop).toInt())
+        descent = max(descent, ceil(iconTop + fontSize).toInt())
+      }
+      // Unshifted: the layout adds the run's baseline shift (superscript, subscript) after measuring.
+      it.ascent = min(it.ascent, ascent)
+      it.descent = max(it.descent, descent)
+      it.top = min(it.top, min(metrics.top, ascent))
+      it.bottom = max(it.bottom, max(metrics.bottom, descent))
     }
     return ceil(slotWidth + labelPaint.measureText(text, start, end)).toInt()
   }
@@ -124,15 +137,25 @@ class LinkIconSpan(
     bottom: Int,
     paint: Paint,
   ) {
+    val labelPaint = drawPaint.applyCharacterStyles(paint, text, start)
+    // The line draws a run's background from the paint, which a replacement span draws itself.
+    // Like a text run's, it stays under a spoiler's cover.
+    if (labelPaint.bgColor != 0) {
+      backgroundPaint.color = labelPaint.bgColor
+      // As wide as getSize reports, out to a whole pixel, so it meets the next run's background without a seam.
+      val right = ceil(x + ceil(slotWidth + labelPaint.measureText(text, start, end)))
+      canvas.drawRect(x, top.toFloat(), right, bottom.toFloat(), backgroundPaint)
+    }
     // A spoiler conceals text through the paint, which a replacement span's paint never gets.
     val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
     if (visibility <= 0f) return
-    val labelPaint = drawPaint.applyCharacterStyles(paint, text, start)
     if (visibility < 1f) labelPaint.alpha = (labelPaint.alpha * visibility).roundToInt()
     val metrics = drawMetrics.also { labelPaint.getFontMetrics(it) }
     val slot = slotWidth
+    // A text run is drawn at the baseline plus the paint's shift (superscript, subscript); a replacement gets the line's.
+    val baseline = y + labelPaint.baselineShift.toFloat()
     icon?.takeIf { slot > 0f }?.let {
-      val iconTop = y + (metrics.ascent + metrics.descent - fontSize) / 2
+      val iconTop = baseline + (metrics.ascent + metrics.descent - fontSize) / 2
       val scale = fontSize / max(it.width, it.height)
       rect.set(x, iconTop, x + it.width * scale, iconTop + it.height * scale)
       rect.offset((fontSize - rect.width()) / 2, (fontSize - rect.height()) / 2)
@@ -140,7 +163,7 @@ class LinkIconSpan(
       iconPaint.alpha = (255 * visibility).roundToInt()
       canvas.drawBitmap(it, null, rect, iconPaint)
     }
-    canvas.drawText(text, start, end, x + slot, y.toFloat(), labelPaint)
+    canvas.drawText(text, start, end, x + slot, baseline, labelPaint)
   }
 
   /** Lets an icon that arrives after layout redraw [view], and a failed one reflow it. */
@@ -159,7 +182,8 @@ class LinkIconSpan(
   private fun releaseIconSlot() {
     reservesIconSlot = false
     withHosts { hosts ->
-      val host = hosts.firstOrNull { reflowIn(it) } ?: return@withHosts
+      // Every host reflows: a table can hold a detached cell next to the visible one that replaced it.
+      val host = hosts.filter { reflowIn(it) }.firstOrNull() ?: return@withHosts
       onSlotReleased?.let {
         it()
         return@withHosts
@@ -197,10 +221,11 @@ class LinkIconSpan(
 
   companion object {
     // The icon is a square of the font size; the slot adds a quarter of it as the gap to the text.
-    private const val ICON_SLOT_RATIO = 1.25f
+    internal const val ICON_SLOT_RATIO = 1.25f
 
     // Drawing happens on the main thread only, so all icons share these scratch objects.
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val backgroundPaint = Paint()
     private val drawPaint = TextPaint()
     private val drawMetrics = Paint.FontMetrics()
     private val rect = RectF()

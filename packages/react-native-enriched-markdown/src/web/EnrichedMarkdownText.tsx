@@ -30,7 +30,7 @@ import { useResolvedImageSources } from '../imageSources';
 import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
 import type { MarkdownImageOccurrence } from '../types/markdownBlocks';
-import { loadKaTeX } from './katex';
+import { loadKaTeX, subscribeKaTeX } from './katex';
 import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
 import { isDev } from '../utils/isDev';
@@ -54,6 +54,7 @@ export const EnrichedMarkdownText = ({
   admonitionTitles,
   md4cFlags = {},
   linkRecognition,
+  linkPillContent,
   onLinkPress,
   onLinkLongPress,
   onImagePress,
@@ -69,6 +70,7 @@ export const EnrichedMarkdownText = ({
   dir,
   selectionColor,
   testID,
+  className,
   ...rest
 }: EnrichedMarkdownTextProps) => {
   const streamSnapshot = useMarkdownStreamSnapshot(stream);
@@ -179,7 +181,12 @@ export const EnrichedMarkdownText = ({
 
   const ast = parsed?.ast ?? null;
   const collected = parsed?.collected ?? EMPTY;
-  const katex = latexMath ? loadKaTeX() : null;
+  // Subscribed, so a `registerKaTeX` call after mount re-renders with math.
+  const katex = useSyncExternalStore(
+    subscribeKaTeX,
+    () => (latexMath ? loadKaTeX() : null),
+    () => null
+  );
 
   const callbacks = useMemo<RendererCallbacks>(
     () => ({
@@ -220,6 +227,7 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
     }),
     [
@@ -228,6 +236,7 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       resolvedAdmonitionTitles,
     ]
   );
@@ -264,11 +273,14 @@ export const EnrichedMarkdownText = ({
   );
 
   const domProps = filterNativeOnlyProps(rest);
+  const rootClassName = className
+    ? `${ENRM_TEXT_CLASS} ${className}`
+    : ENRM_TEXT_CLASS;
 
   if (parsed ? !parsed.ast : loadFailed) {
     return (
       <div
-        className={ENRM_TEXT_CLASS}
+        className={rootClassName}
         style={wrapperStyle}
         dir={dir}
         data-testid={testID}
@@ -286,7 +298,7 @@ export const EnrichedMarkdownText = ({
 
   return (
     <div
-      className={ENRM_TEXT_CLASS}
+      className={rootClassName}
       style={wrapperStyle}
       dir={dir}
       data-testid={testID}
