@@ -36,6 +36,7 @@ try {
   for (const entry of [
     'src',
     'lib',
+    'entry',
     'android',
     'ios',
     'common',
@@ -54,7 +55,7 @@ try {
         filter: (file) =>
           !skip.has(path.basename(file)) &&
           // Apps generate codegen themselves since upstream #1121.
-          !['ios/generated', 'android/generated'].includes(
+          !['ios/generated', 'android/generated', 'android/src/mathTest'].includes(
             path.relative(source, file)
           ),
       });
@@ -95,7 +96,7 @@ try {
       {
         repository: 'https://github.com/pingdotgg/enriched-markdown',
         commit: git('rev-parse', 'HEAD'),
-        upstreamCommit: '3a2c1ade8f54c8fb1a18b8f0db498dd0f7b49380',
+        upstreamCommit: '44f1d1342ab2d5eb86c8311557e7a816f25b24cc',
         version: pkg.version,
       },
       null,
