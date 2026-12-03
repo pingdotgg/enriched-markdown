@@ -2,7 +2,10 @@
 #import "../../ios/attachments/ENRMLinkPillAttachment.h"
 #import "../../ios/attachments/ENRMLinkPillText.h"
 #include "../../ios/internals/MeasurementCache.h"
+#import "../../ios/segments/ENRMBlockquoteContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMHighlightCoordinator.h"
+#import "../../ios/utils/ENRMTextViewSetup.h"
 #import "../../ios/utils/HTMLGenerator.h"
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
@@ -10,6 +13,30 @@
 // Where a failed load lands: the attachment gives up its slot.
 @interface ENRMLinkIconAttachment (ENRMLinkInlineIconTesting)
 - (void)iconDidSettle:(nullable UIImage *)icon;
+@end
+
+@interface ENRMBlockquoteContainerView (ENRMLinkInlineIconTesting)
+- (void)handleTextTap:(UITapGestureRecognizer *)recognizer;
+@end
+
+// A tap at a fixed point in a text view, without a touch.
+@interface ENRMLinkIconTestTap : UITapGestureRecognizer
+@property (nonatomic, strong) UIView *tappedView;
+@property (nonatomic, assign) CGPoint point;
+@end
+
+@implementation ENRMLinkIconTestTap
+
+- (UIView *)view
+{
+  return self.tappedView;
+}
+
+- (CGPoint)locationInView:(UIView *)view
+{
+  return self.point;
+}
+
 @end
 
 @interface ENRMLinkInlineIconTests : XCTestCase
@@ -101,8 +128,8 @@
   XCTAssertEqualObjects(ENRMStringByExpandingLinkPills(slice), @"title");
 }
 
-// onTextPress reports the text without icon characters, and the tapped character's index in it.
-- (void)testATextPressIndexMapsIntoTheExpandedText
+// An index into the rendered text maps to the same character in the text with icons removed and pills expanded.
+- (void)testAnIndexMapsIntoTheExpandedText
 {
   NSUInteger index = [self rangeOf:@"."].location;
   NSString *text = ENRMStringByExpandingLinkPillsAtIndex(_text, &index);
@@ -113,6 +140,37 @@
   index = [self rangeOf:@"\u2060"].location;
   ENRMStringByExpandingLinkPillsAtIndex(_text, &index);
   XCTAssertEqual([text characterAtIndex:index], 't');
+}
+
+// onTextPress reports the tapped block as onRenderedTextChange does, icon and pill placeholders included,
+// so its index points into the rendered text.
+- (void)testATextPressReportsTheRenderedText
+{
+  UITextView *textView = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, 320, 80)];
+  textView.textContainerInset = UIEdgeInsetsZero;
+  textView.textContainer.lineFragmentPadding = 0;
+  ENRMAttachLayoutManager(textView, nil);
+  textView.attributedText = _text;
+  [textView.layoutManager ensureLayoutForTextContainer:textView.textContainer];
+  NSRange glyphs = [textView.layoutManager glyphRangeForCharacterRange:[self rangeOf:@"."] actualCharacterRange:NULL];
+  CGRect rect = [textView.layoutManager boundingRectForGlyphRange:glyphs inTextContainer:textView.textContainer];
+  ENRMLinkIconTestTap *tap = [[ENRMLinkIconTestTap alloc] initWithTarget:nil action:nil];
+  tap.tappedView = textView;
+  tap.point = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
+
+  ENRMBlockquoteContainerView *quote = [[ENRMBlockquoteContainerView alloc] initWithConfig:_config];
+  __block NSString *pressedText = nil;
+  __block NSInteger pressedIndex = -1;
+  quote.onTextPress = ^(NSInteger index, NSString *text) {
+    pressedIndex = index;
+    pressedText = text;
+  };
+  [quote handleTextTap:tap];
+
+  ENRMHighlightCoordinator *coordinator = [[ENRMHighlightCoordinator alloc] initWithHost:quote];
+  [coordinator setBlockViews:@[ textView ]];
+  XCTAssertEqualObjects(pressedText, coordinator.renderedText);
+  XCTAssertEqual([coordinator.renderedText characterAtIndex:(NSUInteger)pressedIndex], '.');
 }
 
 // A new icon changes the measured width, so it must change the cached-measurement key.

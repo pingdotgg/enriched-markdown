@@ -157,8 +157,10 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * Callback fired when plain text is tapped, anywhere a link, image, checkbox
    * or other interactive element doesn't take the tap. Receives the UTF-16
    * index of the character under the tap within the tapped text block, and
-   * that block's rendered text (which differs from the Markdown source). A tap
-   * beside a line reports its nearest character; table cells don't fire it.
+   * that block's rendered text (which differs from the Markdown source). The
+   * text is the block as `onRenderedTextChange` reports it, so on iOS a link
+   * pill or inline icon stays as its placeholder character. A tap beside a
+   * line reports its nearest character; table cells don't fire it.
    * @platform ios, android
    */
   onTextPress?: (event: TextPressEvent) => void;
