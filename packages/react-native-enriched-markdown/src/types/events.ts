@@ -14,7 +14,7 @@ export interface ImagePressEvent {
 export interface TextPressEvent {
   /** UTF-16 index of the tapped character within `text`. */
   index: number;
-  /** The rendered text of the tapped block. */
+  /** The rendered text of the tapped block, as `onRenderedTextChange` reports it. */
   text: string;
 }
 
