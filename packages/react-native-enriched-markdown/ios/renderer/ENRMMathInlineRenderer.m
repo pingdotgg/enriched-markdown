@@ -29,6 +29,16 @@
   attachment.mathTextColor = [_config inlineMathColor];
   [context.mathReporters addObject:attachment];
 
+#if !TARGET_OS_OSX
+  NSAttributedString *fallback = attachment.fallbackSource;
+  if (fallback) {
+    NSMutableAttributedString *source = [fallback mutableCopy];
+    [source addAttribute:@"mathLatex" value:latex range:NSMakeRange(0, source.length)];
+    [output appendAttributedString:source];
+    return;
+  }
+#endif
+
 #if TARGET_OS_OSX
   // On macOS, NSLayoutManager uses self.image/self.bounds rather than calling
   // imageForBounds:textContainer:characterIndex:, so we pre-render eagerly.
