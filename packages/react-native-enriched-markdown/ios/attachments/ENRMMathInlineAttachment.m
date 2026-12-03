@@ -31,6 +31,12 @@
 
 #if !TARGET_OS_OSX
 
+- (NSAttributedString *)fallbackSource
+{
+  [self prepareIfNeeded];
+  return _fallbackSource;
+}
+
 - (void)prepareIfNeeded
 {
   if (_renderResult || _fallbackSource)
