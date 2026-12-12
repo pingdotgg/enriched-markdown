@@ -2,6 +2,11 @@
 #import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
 
+NSAttributedStringKey const ENRMLinkLabelAttributeName = @"ENRMLinkLabel";
+
+@implementation ENRMLinkLabel
+@end
+
 #if !TARGET_OS_OSX
 
 static const unichar kWordJoiner = 0x2060;
@@ -22,9 +27,9 @@ static UIFont *ENRMFontAddingTraits(UIFont *font, UIFontDescriptorSymbolicTraits
   return descriptor ? [UIFont fontWithDescriptor:descriptor size:font.pointSize] : font;
 }
 
-static NSAttributedString *ENRMExpandedLinkPill(ENRMLinkPillAttachment *pill, NSDictionary *placeholderAttributes)
+static NSAttributedString *ENRMExpandedLinkText(NSAttributedString *originalText, NSDictionary *placeholderAttributes)
 {
-  NSMutableAttributedString *expanded = [pill.originalText mutableCopy];
+  NSMutableAttributedString *expanded = [originalText mutableCopy];
   NSRange all = NSMakeRange(0, expanded.length);
   // The placeholder started with the font of the link's first character, so only traits it has
   // gained since come from an enclosing parent.
@@ -34,21 +39,20 @@ static NSAttributedString *ENRMExpandedLinkPill(ENRMLinkPillAttachment *pill, NS
                                              ~firstFont.fontDescriptor.symbolicTraits &
                                              (UIFontDescriptorTraitBold | UIFontDescriptorTraitItalic);
   [placeholderAttributes enumerateKeysAndObjectsUsingBlock:^(NSAttributedStringKey key, id value, BOOL *stop) {
-    if ([key isEqualToString:NSAttachmentAttributeName])
+    if ([key isEqualToString:NSAttachmentAttributeName] || [key isEqualToString:ENRMLinkLabelAttributeName] ||
+        [key isEqualToString:ENRMLinkIconJoinerAttributeName])
       return;
     BOOL isFont = [key isEqualToString:NSFontAttributeName];
-    [pill.originalText enumerateAttribute:key
-                                  inRange:all
-                                  options:0
-                               usingBlock:^(id existing, NSRange range, BOOL *innerStop) {
-                                 if (!existing) {
-                                   [expanded addAttribute:key value:value range:range];
-                                 } else if (isFont && inherited != 0) {
-                                   [expanded addAttribute:key
-                                                    value:ENRMFontAddingTraits(existing, inherited)
-                                                    range:range];
-                                 }
-                               }];
+    [originalText enumerateAttribute:key
+                             inRange:all
+                             options:0
+                          usingBlock:^(id existing, NSRange range, BOOL *innerStop) {
+                            if (!existing) {
+                              [expanded addAttribute:key value:value range:range];
+                            } else if (isFont && inherited != 0) {
+                              [expanded addAttribute:key value:ENRMFontAddingTraits(existing, inherited) range:range];
+                            }
+                          }];
   }];
   return expanded;
 }
@@ -80,25 +84,26 @@ NSAttributedString *ENRMAttributedStringByExpandingLinkPills(NSAttributedString 
   // Per range, the pill it expands to, or NSNull for an icon (or a lone joiner) that is removed.
   NSMutableArray *replaced = nil;
   NSRange all = NSMakeRange(0, text.length);
-  NSRange cursor = NSMakeRange(0, 0);
-  // A range cut between an icon and its word joiner starts with the joiner alone.
-  if (ENRMIsIconJoiner(text, 0)) {
-    ranges = [NSMutableArray arrayWithObject:[NSValue valueWithRange:NSMakeRange(0, 1)]];
-    replaced = [NSMutableArray arrayWithObject:NSNull.null];
-    cursor = NSMakeRange(1, 0);
-  }
-  while (NSMaxRange(cursor) < text.length) {
-    id value = [text attribute:NSAttachmentAttributeName
-                       atIndex:NSMaxRange(cursor)
-         longestEffectiveRange:&cursor
-                       inRange:all];
-    if ([value isKindOfClass:ENRMLinkIconAttachment.class]) {
-      // The word joiner after the icon goes with it.
-      if (ENRMIsIconJoiner(text, NSMaxRange(cursor)))
-        cursor.length += 1;
-      value = NSNull.null;
-    } else if (![value isKindOfClass:ENRMLinkPillAttachment.class]) {
-      continue;
+  NSUInteger index = 0;
+  while (index < text.length) {
+    NSRange cursor;
+    id value = [text attribute:ENRMLinkLabelAttributeName atIndex:index longestEffectiveRange:&cursor inRange:all];
+    if (!value) {
+      NSRange unlabeledRange = cursor;
+      value = [text attribute:NSAttachmentAttributeName
+                        atIndex:index
+          longestEffectiveRange:&cursor
+                        inRange:unlabeledRange];
+      if ([value isKindOfClass:ENRMLinkIconAttachment.class]) {
+        cursor = NSMakeRange(index, ENRMIsIconJoiner(text, index + 1) ? 2 : 1);
+        value = NSNull.null;
+      } else if (ENRMIsIconJoiner(text, index)) {
+        cursor = NSMakeRange(index, 1);
+        value = NSNull.null;
+      } else if (![value isKindOfClass:ENRMLinkPillAttachment.class]) {
+        index = NSMaxRange(cursor);
+        continue;
+      }
     }
     if (!replaced) {
       ranges = [NSMutableArray new];
@@ -106,6 +111,7 @@ NSAttributedString *ENRMAttributedStringByExpandingLinkPills(NSAttributedString 
     }
     [ranges addObject:[NSValue valueWithRange:cursor]];
     [replaced addObject:value];
+    index = NSMaxRange(cursor);
   }
   if (!replaced)
     return text;
@@ -118,9 +124,9 @@ NSAttributedString *ENRMAttributedStringByExpandingLinkPills(NSAttributedString 
   for (NSInteger i = (NSInteger)replaced.count - 1; i >= 0; i--) {
     NSRange placeholder = ranges[i].rangeValue;
     NSAttributedString *expanded =
-        [replaced[i] isKindOfClass:ENRMLinkPillAttachment.class]
-            ? ENRMExpandedLinkPill((ENRMLinkPillAttachment *)replaced[i], [text attributesAtIndex:placeholder.location
-                                                                                   effectiveRange:NULL])
+        ([replaced[i] isKindOfClass:ENRMLinkPillAttachment.class] || [replaced[i] isKindOfClass:ENRMLinkLabel.class])
+            ? ENRMExpandedLinkText([replaced[i] originalText], [text attributesAtIndex:placeholder.location
+                                                                        effectiveRange:NULL])
             : [NSAttributedString new];
     [result replaceCharactersInRange:placeholder withAttributedString:expanded];
     NSInteger growth = (NSInteger)expanded.length - (NSInteger)placeholder.length;

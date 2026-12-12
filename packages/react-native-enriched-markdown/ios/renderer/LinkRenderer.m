@@ -2,6 +2,7 @@
 #import "CodeBackground.h"
 #import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
+#import "ENRMLinkPillText.h"
 #import "ENRMSpoilerTapUtils.h"
 #import "ENRMTextLinkAttributes.h"
 #import "FontUtils.h"
@@ -168,8 +169,43 @@ static NSRange ENRMPrependLinkIcon(NSMutableAttributedString *output, NSRange ra
 #if !TARGET_OS_OSX
   if (willBePill)
     range = ENRMCollapseLinkIntoPill(output, range, url, variant, _config, context);
-  else if (variant.inlineIcon && !ENRMRangeHasAttribute(output, range, NSAttachmentAttributeName))
-    range = ENRMPrependLinkIcon(output, range, variant.inlineIcon, _config, context);
+  else if (variant.inlineIcon && !ENRMRangeHasAttribute(output, range, NSAttachmentAttributeName)) {
+    NSString *overrideLabel = [_config linkPillContent][url].label;
+    NSString *label = overrideLabel.length > 0 ? overrideLabel : variant.inlineIcon.label;
+    ENRMLinkLabel *replacement = nil;
+    if (label.length > 0 && !ENRMRangeHasAttribute(output, range, SpoilerAttributeName) &&
+        [output.string rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet options:0 range:range].location ==
+            NSNotFound) {
+      replacement = [ENRMLinkLabel new];
+      replacement.originalText = [output attributedSubstringFromRange:range];
+      replacement.label = [[label componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]
+          componentsJoinedByString:@" "];
+      NSMutableDictionary *attributes = [[output attributesAtIndex:range.location effectiveRange:NULL] mutableCopy];
+      [attributes removeObjectsForKeys:@[
+        NSBackgroundColorAttributeName, NSStrikethroughStyleAttributeName, CodeAttributeName
+      ]];
+      [output replaceCharactersInRange:range
+                  withAttributedString:[[NSAttributedString alloc] initWithString:replacement.label
+                                                                       attributes:attributes]];
+      range.length = replacement.label.length;
+    }
+    if (variant.inlineIcon.iconUri.length > 0)
+      range = ENRMPrependLinkIcon(output, range, variant.inlineIcon, _config, context);
+    if (replacement) {
+      // Isolate the icon and label together, so an RTL label keeps its icon at its logical start
+      // without changing the direction of surrounding prose or trailing punctuation.
+      NSMutableDictionary *isolateAttributes = [[output attributesAtIndex:range.location
+                                                           effectiveRange:NULL] mutableCopy];
+      [isolateAttributes removeObjectsForKeys:@[ NSAttachmentAttributeName, ENRMLinkIconJoinerAttributeName ]];
+      [output insertAttributedString:[[NSAttributedString alloc] initWithString:@"\u2069" attributes:isolateAttributes]
+                             atIndex:NSMaxRange(range)];
+      [output insertAttributedString:[[NSAttributedString alloc] initWithString:@"\u2068\u2060"
+                                                                     attributes:isolateAttributes]
+                             atIndex:range.location];
+      range.length += 3;
+      [output addAttribute:ENRMLinkLabelAttributeName value:replacement range:range];
+    }
+  }
 #endif
   [context registerLinkRange:range url:url];
 }

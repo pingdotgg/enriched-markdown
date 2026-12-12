@@ -3,6 +3,14 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+FOUNDATION_EXPORT NSAttributedStringKey const ENRMLinkLabelAttributeName;
+
+/// One visible label and its authored, styled text. Shared across all lines of a replacement link.
+@interface ENRMLinkLabel : NSObject
+@property (nonatomic, copy) NSString *label;
+@property (nonatomic, copy) NSAttributedString *originalText;
+@end
+
 /**
  * In text storage a link pill is one placeholder character, and an inline link icon is a
  * placeholder plus a word joiner. Wherever text leaves the view it must carry the link

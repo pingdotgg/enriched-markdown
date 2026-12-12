@@ -13,12 +13,14 @@ import com.swmansion.enriched.markdown.spans.EmphasisSpan
 import com.swmansion.enriched.markdown.spans.HeadingSpan
 import com.swmansion.enriched.markdown.spans.HighlightSpan
 import com.swmansion.enriched.markdown.spans.ImageSpan
+import com.swmansion.enriched.markdown.spans.LinkLabelSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.spans.OrderedListSpan
 import com.swmansion.enriched.markdown.spans.StrikethroughSpan
 import com.swmansion.enriched.markdown.spans.StrongSpan
 import com.swmansion.enriched.markdown.spans.TaskListSpan
 import com.swmansion.enriched.markdown.spans.UnorderedListSpan
+import com.swmansion.enriched.markdown.spans.authoredLinkText
 import com.swmansion.enriched.markdown.styles.StyleConfig
 
 /** Generates semantic HTML with inline styles from Spannable text. */
@@ -258,6 +260,9 @@ object HTMLGenerator {
     isRTL: Boolean = false,
   ): String {
     if (text.isEmpty()) return "<html></html>"
+    if (text.getSpans(0, text.length, LinkLabelSpan::class.java).isNotEmpty()) {
+      return generateHTML(authoredLinkText(text), style, scaledDensity, density, isRTL)
+    }
 
     // Pre-cache all styles (single allocation)
     val styles = CachedStyles(style, scaledDensity, density)

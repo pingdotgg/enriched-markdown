@@ -356,6 +356,7 @@ export const normalizeMarkdownStyle = (
             transparent) as string,
         },
         inlineIcon: {
+          label: inlineIcon.label,
           iconUri: inlineIcon.iconUri,
           iconTintColor: normalizeColor(inlineIcon.iconTintColor) as
             | string

@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// An icon drawn before a link's own text, which stays text and wraps.
 @interface LinkInlineIconConfig : NSObject
+@property (nonatomic, copy) NSString *label;
 @property (nonatomic, copy) NSString *iconUri;
 /// Nil keeps the icon's own colors.
 @property (nonatomic, strong, nullable) RCTUIColor *iconTintColor;

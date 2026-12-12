@@ -171,7 +171,7 @@ On web, a pill is an inline-flex `<a>` with the same label, icon, colors, geomet
 
 ### Inline icons: `linkVariants[pattern].inlineIcon`
 
-A pill is one unit, so a long label is cut off at the end of the line. For links that show their own text and need to wrap, such as titles, give the variant an `inlineIcon` instead:
+A pill is one unit, so a long label is cut off at the end of the line. For links that need to wrap, such as titles or substituted file names, give the variant an `inlineIcon` instead:
 
 ```tsx
 linkVariants: {
@@ -181,9 +181,10 @@ linkVariants: {
 
 - The icon is drawn before the link text, on the line of its first word; the text wraps like any other link and takes the variant's `color`, `underline`, `backgroundColor` and `fontFamily`.
 - The icon is not part of the text: copy, export, the accessible name and link menus see only the link text.
-- `iconUri` takes the same [icon sources](#icon-sources) as pills. `linkPillContent` does not apply, and a variant that also sets `pill` draws the pill.
+- `iconUri` takes the same [icon sources](#icon-sources) as pills. A variant that also sets `pill` draws the pill.
 - iOS and Android only. Web and macOS render the link without the icon.
-- On Android, the icon stays on one line with the link's first word (up to about eight font sizes wide, and only up to the first style change). A paragraph with right-to-left text draws the link without its icon, and so does, in a right-to-left layout (the device language or `I18nManager.forceRTL`), a paragraph with no left-to-right text outside icons, pills and images, such as `- [Docs](app://docs)`. An ancestor's `direction: 'rtl'` style is not taken into account.
+- Set `inlineIcon.label` to display a replacement label. An exact URL's `linkPillContent.label` takes precedence; its icon overrides still apply only to pills. Replacement labels wrap as text, including unbroken names, and keep their icon on the first line. Link menus use the label, while copy, Markdown/HTML export, Share and Translate retain the original authored text and destination. Synthetic icon characters are removed before text leaves the view.
+- On Android, an ordinary link's icon stays on one line with the link's first word (up to about eight font sizes wide, and only up to the first style change). For ordinary links, a paragraph with right-to-left text draws the link without its icon, and so does, in a right-to-left layout (the device language or `I18nManager.forceRTL`), a paragraph with no left-to-right text outside icons, pills and images, such as `- [Docs](app://docs)`. An ancestor's `direction: 'rtl'` style is not taken into account.
 - In superscript and subscript, the icon keeps the surrounding text's font size on Android and takes the superscript size on iOS.
 
 ## Positioning the Suggestion List

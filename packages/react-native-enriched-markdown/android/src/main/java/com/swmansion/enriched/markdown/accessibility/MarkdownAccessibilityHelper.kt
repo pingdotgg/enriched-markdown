@@ -16,6 +16,7 @@ import com.swmansion.enriched.markdown.spans.BaseListSpan
 import com.swmansion.enriched.markdown.spans.BlockquoteSpan
 import com.swmansion.enriched.markdown.spans.HeadingSpan
 import com.swmansion.enriched.markdown.spans.ImageSpan
+import com.swmansion.enriched.markdown.spans.LinkLabelSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.spans.OrderedListSpan
@@ -260,6 +261,7 @@ class MarkdownAccessibilityHelper(
       val content =
         span.imageAltText
           ?: span.spoken?.accessibilityLabel(labels)
+          ?: spanned.getSpans(span.start, span.end, LinkLabelSpan::class.java).firstOrNull()?.accessibilityText
           ?: pill?.accessibilityText
           ?: spanned.spokenText(span.start, span.end, labels)
       if (content.isNotEmpty()) {
