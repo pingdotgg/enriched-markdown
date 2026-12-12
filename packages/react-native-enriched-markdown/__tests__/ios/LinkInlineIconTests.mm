@@ -7,6 +7,7 @@
 #import "../../ios/utils/ENRMHighlightCoordinator.h"
 #import "../../ios/utils/ENRMTextViewSetup.h"
 #import "../../ios/utils/HTMLGenerator.h"
+#import "../../ios/utils/LinkTapUtils.h"
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
 
@@ -116,6 +117,62 @@
     NSRange range = selections[i];
     NSAttributedString *expanded = ENRMAttributedStringByExpandingLinkPills(_text, &range);
     XCTAssertEqualObjects([expanded.string substringWithRange:range], expected[i], @"selection %d", i);
+  }
+}
+
+// A wrapping label restores the original reference even when selection starts on a continuation line.
+- (void)testReplacementLabelsPreserveSourceAndLinkMenuTitles
+{
+  NSMutableAttributedString *text = [_text mutableCopy];
+  NSRange old = [text.string rangeOfString:@"title"];
+  NSString *label = @"InternationalizationConfigurationWithoutWordBreaks.generated.ts";
+  [text replaceCharactersInRange:old withString:label];
+  NSRange shown = NSMakeRange(old.location - 2, label.length + 2);
+  NSDictionary *controls = @{NSFontAttributeName : [UIFont systemFontOfSize:16]};
+  [text insertAttributedString:[[NSAttributedString alloc] initWithString:@"\u2069" attributes:controls]
+                       atIndex:NSMaxRange(shown)];
+  [text insertAttributedString:[[NSAttributedString alloc] initWithString:@"\u2068\u2060" attributes:controls]
+                       atIndex:shown.location];
+  shown.length += 3;
+  ENRMLinkLabel *replacement = [NSClassFromString(@"ENRMLinkLabel") new];
+  replacement.label = label;
+  replacement.originalText = [[NSAttributedString alloc]
+      initWithString:@"authored/path.ts"
+          attributes:@{NSLinkAttributeName : @"app://t/1", NSFontAttributeName : [UIFont systemFontOfSize:16]}];
+  [text addAttribute:ENRMLinkLabelAttributeName value:replacement range:shown];
+  [text addAttribute:@"linkURL" value:@"app://t/1" range:shown];
+  [text addAttribute:NSLinkAttributeName value:@"app://t/1" range:shown];
+  XCTAssertEqualObjects(linkTitleAtIndex(text, shown.location), label);
+  XCTAssertEqualObjects(linkTitleAtIndex(text, shown.location + 30), label);
+  XCTAssertEqualObjects(ENRMStringByExpandingLinkPills(text), @"See authored/path.ts and pill.");
+  NSRange selection = NSMakeRange(shown.location + 20, 8);
+  NSAttributedString *expanded = ENRMAttributedStringByExpandingLinkPills(text, &selection);
+  XCTAssertEqualObjects([expanded.string substringWithRange:selection], @"authored/path.ts");
+  NSString *html = generateHTML(text, _config);
+  XCTAssertTrue([html containsString:@"authored/path.ts"]);
+  XCTAssertFalse([html containsString:@"\uFFFC"]);
+  XCTAssertFalse([html containsString:@"\u2060"]);
+  XCTAssertFalse([html containsString:@"\u2068"]);
+  XCTAssertFalse([html containsString:@"\u2069"]);
+
+  for (NSNumber *size in @[ @16, @24, @32 ]) {
+    [text addAttribute:NSFontAttributeName
+                 value:[UIFont systemFontOfSize:size.doubleValue]
+                 range:NSMakeRange(0, text.length)];
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, 200, 600)];
+    view.textContainerInset = UIEdgeInsetsZero;
+    view.textContainer.lineFragmentPadding = 0;
+    view.attributedText = text;
+    [view.layoutManager ensureLayoutForTextContainer:view.textContainer];
+    NSRange glyphs = [view.layoutManager glyphRangeForCharacterRange:shown actualCharacterRange:NULL];
+    __block NSUInteger lines = 0;
+    [view.layoutManager enumerateLineFragmentsForGlyphRange:glyphs
+                                                 usingBlock:^(CGRect rect, CGRect used, NSTextContainer *container,
+                                                              NSRange range, BOOL *stop) {
+                                                   XCTAssertLessThanOrEqual(CGRectGetMaxX(used), 200.5);
+                                                   lines++;
+                                                 }];
+    XCTAssertGreaterThan(lines, 1u);
   }
 }
 

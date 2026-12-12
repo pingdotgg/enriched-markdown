@@ -678,7 +678,7 @@ Headers participate in image cache identity, so the same URL requested with diff
 
 ### `linkPillContent`
 
-Per-link content for [link pills](./MENTIONS.md#native-link-pills): a label, icon and icon tint for one exact link URL. It only affects links whose `markdownStyle.linkVariants` entry enables `pill`, and wins over that variant's `pill.label`, `pill.iconUri` and `pill.iconTintColor`. It does not apply to a variant's [`inlineIcon`](./MENTIONS.md#inline-icons-linkvariantspatterninlineicon).
+Per-link content for [link pills](./MENTIONS.md#native-link-pills): a label, icon and icon tint for one exact link URL. For links whose `markdownStyle.linkVariants` entry enables `pill`, it wins over that variant's `pill.label`, `pill.iconUri` and `pill.iconTintColor`. For a variant using [`inlineIcon`](./MENTIONS.md#inline-icons-linkvariantspatterninlineicon), only `label` applies; it overrides `inlineIcon.label` without making the link atomic.
 
 | Type                                                                           | Default Value | Platform     |
 | ------------------------------------------------------------------------------ | ------------- | ------------ |

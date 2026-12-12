@@ -1,8 +1,10 @@
 package com.swmansion.enriched.markdown.utils.text.view
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.text.Spannable
 import android.text.Spanned
 import android.util.Log
@@ -15,7 +17,9 @@ import com.swmansion.enriched.markdown.EnrichedMarkdown
 import com.swmansion.enriched.markdown.EnrichedMarkdownText
 import com.swmansion.enriched.markdown.accessibility.AccessibleMarkdownTextView
 import com.swmansion.enriched.markdown.spans.ImageSpan
+import com.swmansion.enriched.markdown.spans.LinkLabelSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
+import com.swmansion.enriched.markdown.spans.authoredLinkText
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
@@ -151,6 +155,13 @@ fun createSelectionActionModeCallback(
 
       // Unhandled items go to onTextContextMenuItem, which is where Copy is handled for Ctrl+C too.
       if (itemId == android.R.id.copy) return false
+      // PROCESS_TEXT (Translate and other installed text actions) otherwise receives the raw display buffer.
+      val intent = item.intent
+      if (intent?.action == Intent.ACTION_PROCESS_TEXT && textView.hasSelectedLinkLabel()) {
+        textView.sendAuthoredSelection(Intent(intent).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true), Intent.EXTRA_PROCESS_TEXT)
+        mode?.finish()
+        return true
+      }
 
       val copyFormat =
         when (itemId) {
@@ -168,7 +179,7 @@ fun createSelectionActionModeCallback(
       if (customIndex in customItems.indices) {
         val start = textView.selectionStart
         val end = textView.selectionEnd
-        val selectedText = if (start >= 0 && end > start) textView.text.substring(start, end) else ""
+        val selectedText = if (start >= 0 && end > start) authoredLinkText(textView.text, start, end).toString() else ""
         onCustomItemPress(customItems[customIndex], selectedText, start, end)
         mode?.finish()
         return true
@@ -228,9 +239,9 @@ private fun TextView.copyWithHTML(
   if (start < 0 || start >= end) return null
 
   val spannable = text as? Spannable ?: return null
-  val selectedText = spannable.subSequence(start, end)
+  val selectedText = authoredLinkText(spannable, start, end)
   val plainText =
-    if ((this as? AccessibleMarkdownTextView)?.copiesLinksAsMarkdown == true && selectedText is Spanned) {
+    if ((this as? AccessibleMarkdownTextView)?.copiesLinksAsMarkdown == true) {
       plainTextWithMarkdownLinks(selectedText)
     } else {
       selectedText.toString()
@@ -240,7 +251,7 @@ private fun TextView.copyWithHTML(
     (this as? EnrichedMarkdownText)?.markdownStyle
       ?: findParentMarkdownStyle()
 
-  if (styleConfig != null && selectedText is Spannable) {
+  if (styleConfig != null) {
     // Density values convert device pixels back to CSS pixels
     val displayMetrics = context.resources.displayMetrics
     val isRTL = context.resources.isLayoutRTL()
@@ -308,4 +319,30 @@ internal fun plainTextWithMarkdownLinks(text: Spanned): String {
     start = end
   }
   return out.toString()
+}
+
+/** Only intercept platform text actions when presentation differs from authored content. */
+internal fun TextView.hasSelectedLinkLabel(): Boolean {
+  val content = text as? Spanned ?: return false
+  val start = minOf(selectionStart, selectionEnd)
+  val end = maxOf(selectionStart, selectionEnd)
+  return start >= 0 && end > start && content.getSpans(start, end, LinkLabelSpan::class.java).isNotEmpty()
+}
+
+internal fun TextView.sendAuthoredSelection(
+  intent: Intent,
+  extra: String,
+  chooser: Boolean = false,
+) {
+  val start = minOf(selectionStart, selectionEnd)
+  val end = maxOf(selectionStart, selectionEnd)
+  intent.putExtra(extra, authoredLinkText(text, start, end).toString())
+  val launch = if (chooser) Intent.createChooser(intent, null) else intent
+  // A React context need not be an Activity.
+  launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  try {
+    context.startActivity(launch)
+  } catch (error: ActivityNotFoundException) {
+    Log.w(TAG, "No activity accepts the selected text", error)
+  }
 }
