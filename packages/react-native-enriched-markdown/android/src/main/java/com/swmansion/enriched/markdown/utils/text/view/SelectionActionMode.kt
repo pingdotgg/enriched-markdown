@@ -33,6 +33,8 @@ data class SelectionMenuConfig(
   val copyImageUrl: Boolean = true,
   val copyLabel: String = "",
   val copyAsMarkdownLabel: String = "",
+  val copyTableLabel: String = "",
+  val copyTableAsMarkdownLabel: String = "",
   val copyImageUrlLabel: String = "",
   val copyImageUrlsLabel: String = "",
   // Plural templates indexed by image count (0..100). Empty when no pluralLabels

@@ -10,14 +10,19 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
+import android.text.SpannedString
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.AlignmentSpan
 import android.text.style.MetricAffectingSpan
+import android.view.ActionMode
 import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -49,7 +54,9 @@ import com.swmansion.enriched.markdown.utils.text.conversion.HTMLGenerator
 import com.swmansion.enriched.markdown.utils.text.extensions.replaceMathSpansWithPlaceholders
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMethod
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
+import com.swmansion.enriched.markdown.utils.text.view.createSelectionActionModeCallback
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
 import kotlin.math.ceil
 import kotlin.math.max
@@ -636,7 +643,7 @@ class TableContainerView(
     width: Float,
     height: Float,
   ) {
-    val cellTextView = CellTextView(context).apply { setOnLongClickListener { view -> showContextMenu(view) } }
+    val cellTextView = CellTextView(context).apply { setOnLongClickListener { onCellLongPress(this) } }
     val horizontalPadding = tableStyle.cellPaddingHorizontal
     val verticalPadding = tableStyle.cellPaddingVertical
     container.addView(
@@ -802,31 +809,90 @@ class TableContainerView(
     }
   }
 
-  private fun showContextMenu(anchor: View): Boolean {
-    if (!dynamicProps.enableBlockContextMenu) return false
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    ContextMenuPopup.show(anchor, this) {
-      item(ContextMenuPopup.Icon.COPY, dynamicProps.copyLabel) {
-        val linksAsMarkdown = dynamicProps.copiesLinksAsMarkdown
-        val plainText =
-          rows.joinToString("\n") { row ->
-            row.joinToString("\t") { (if (linksAsMarkdown) it.linkedPlainText else null) ?: it.plainText }
-          }
-        if (plainText.isNotEmpty()) {
-          val displayMetrics = context.resources.displayMetrics
-          val tableRows =
-            rows.map { row ->
-              row.map { cell -> Triple(cell.attributedText as CharSequence, cell.isHeader, cell.alignment) }
-            }
-          val html = HTMLGenerator.generateTableHTML(tableRows, styleConfig, displayMetrics.scaledDensity, displayMetrics.density)
-          clipboard.setPrimaryClip(ClipData.newHtmlText("Table", plainText, html))
-        }
+  // A long press picks out text in the cell. That selection's menu still copies the whole table.
+  private fun onCellLongPress(cell: CellTextView): Boolean {
+    // Starting the selection asks again, for the platform's own long press.
+    if (cell.isTextSelectable) return false
+    if (dynamicProps.selectable) {
+      cell.applySelectionColors(dynamicProps.selectionColor, dynamicProps.selectionHandleColor)
+      if (cell.startSelection(cellSelectionCallback(cell))) return true
+    }
+    return showContextMenu(cell)
+  }
+
+  private fun cellSelectionCallback(cell: CellTextView): ActionMode.Callback {
+    val selectionItems =
+      createSelectionActionModeCallback(
+        cell,
+        getCustomItemTexts = { dynamicProps.contextMenuItemTexts },
+        getSelectionMenuConfig = { dynamicProps.selectionMenuConfig.copy(copyAsMarkdown = false) },
+        onCustomItemPress = { itemText, selectedText, start, end ->
+          dynamicProps.onContextMenuItemPress?.invoke(itemText, selectedText, start, end)
+        },
+      )
+    return object : ActionMode.Callback by selectionItems {
+      override fun onPrepareActionMode(
+        mode: ActionMode?,
+        menu: Menu?,
+      ): Boolean {
+        val changed = selectionItems.onPrepareActionMode(mode, menu)
+        if (menu == null || !dynamicProps.enableBlockContextMenu || menu.findItem(MENU_ITEM_COPY_TABLE) != null) return changed
+        val labels = dynamicProps.selectionMenuConfig
+        menu.add(Menu.NONE, MENU_ITEM_COPY_TABLE, Menu.CATEGORY_SECONDARY, labels.copyTableLabel)
+        menu.add(Menu.NONE, MENU_ITEM_COPY_TABLE_MARKDOWN, Menu.CATEGORY_SECONDARY, labels.copyTableAsMarkdownLabel)
+        return true
       }
-      item(ContextMenuPopup.Icon.DOCUMENT, dynamicProps.copyAsMarkdownLabel) {
-        if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown))
+
+      override fun onActionItemClicked(
+        mode: ActionMode?,
+        item: MenuItem?,
+      ): Boolean {
+        when (item?.itemId) {
+          MENU_ITEM_COPY_TABLE -> copyTable()
+          MENU_ITEM_COPY_TABLE_MARKDOWN -> copyTableAsMarkdown()
+          else -> return selectionItems.onActionItemClicked(mode, item)
+        }
+        mode?.finish()
+        return true
+      }
+
+      override fun onDestroyActionMode(mode: ActionMode?) {
+        selectionItems.onDestroyActionMode(mode)
+        cell.post { if (!cell.hasSelection()) cell.endSelection() }
       }
     }
+  }
+
+  private fun showContextMenu(anchor: View): Boolean {
+    if (!dynamicProps.enableBlockContextMenu) return false
+    ContextMenuPopup.show(anchor, this) {
+      item(ContextMenuPopup.Icon.COPY, dynamicProps.copyLabel) { copyTable() }
+      item(ContextMenuPopup.Icon.DOCUMENT, dynamicProps.copyAsMarkdownLabel) { copyTableAsMarkdown() }
+    }
     return true
+  }
+
+  private val clipboard get() = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+  private fun copyTable() {
+    val linksAsMarkdown = dynamicProps.copiesLinksAsMarkdown
+    val plainText =
+      rows.joinToString("\n") { row ->
+        row.joinToString("\t") { (if (linksAsMarkdown) it.linkedPlainText else null) ?: it.plainText }
+      }
+    if (plainText.isEmpty()) return
+    val displayMetrics = context.resources.displayMetrics
+    val tableRows =
+      rows.map { row ->
+        row.map { cell -> Triple(cell.attributedText as CharSequence, cell.isHeader, cell.alignment) }
+      }
+    val html = HTMLGenerator.generateTableHTML(tableRows, styleConfig, displayMetrics.scaledDensity, displayMetrics.density)
+    // Android text fields paste a clip's HTML and drop its table tags, unless its text is already styled.
+    clipboard.setPrimaryClip(ClipData.newHtmlText("Table", SpannedString(plainText), html))
+  }
+
+  private fun copyTableAsMarkdown() {
+    if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown))
   }
 
   private fun buildMarkdownFromRows(): String =
@@ -847,6 +913,9 @@ class TableContainerView(
     }
 
   companion object {
+    private const val MENU_ITEM_COPY_TABLE = 3000
+    private const val MENU_ITEM_COPY_TABLE_MARKDOWN = 3001
+
     /**
      * Draws emoji the system font lacks (on older Android versions) with EmojiCompat's glyphs, as an
      * AppCompatTextView would: cells are plain text views (see [CellTextView]). Done on the text itself, so
@@ -1117,10 +1186,42 @@ class TableContainerView(
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    private var touchX = 0f
+    private var touchY = 0f
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+      if (event.action == MotionEvent.ACTION_DOWN) {
+        touchX = event.x
+        touchY = event.y
+      }
       val result = super.onTouchEvent(event)
       if (event.action == MotionEvent.ACTION_DOWN) cancelJSTouchForLinkTap(event)
       return result
+    }
+
+    /**
+     * Selects the word under the finger. A cell is selectable only while it holds a selection: the editor
+     * that takes is far more than a table's other cells need.
+     */
+    fun startSelection(callback: ActionMode.Callback): Boolean {
+      setTextIsSelectable(true)
+      movementMethod = LinkLongPressMovementMethod.createInstance()
+      customSelectionActionModeCallback = callback
+      // The editor was made after this touch began, so it is shown where the finger went down.
+      val now = SystemClock.uptimeMillis()
+      val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, touchX, touchY, 0)
+      super.onTouchEvent(down)
+      down.recycle()
+      if (performLongClick() && hasSelection()) return true
+      endSelection()
+      return false
+    }
+
+    fun endSelection() {
+      customSelectionActionModeCallback = null
+      setTextIsSelectable(false)
+      movementMethod = LinkLongPressMovementMethod.createInstance()
+      isLongClickable = true
     }
 
     // Made on first draw: setText runs from the TextView constructor, before fields are set.

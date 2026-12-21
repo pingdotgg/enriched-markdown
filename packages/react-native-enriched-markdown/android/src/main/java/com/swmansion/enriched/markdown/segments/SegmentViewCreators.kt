@@ -40,6 +40,14 @@ class DynamicBlockProps {
   var copyLabel: String = ""
   var copyAsMarkdownLabel: String = ""
   var copiesLinksAsMarkdown: Boolean = false
+
+  // What a selection inside a table cell offers, like one in the document's own text.
+  var selectable: Boolean = true
+  var selectionColor: Int? = null
+  var selectionHandleColor: Int? = null
+  var selectionMenuConfig: SelectionMenuConfig = SelectionMenuConfig()
+  var contextMenuItemTexts: List<String> = emptyList()
+  var onContextMenuItemPress: ((itemText: String, selectedText: String, selectionStart: Int, selectionEnd: Int) -> Unit)? = null
   var onCopyPress: ((code: String, language: String) -> Unit)? = null
   var onCodeBlockPress: ((code: String, language: String) -> Unit)? = null
 
