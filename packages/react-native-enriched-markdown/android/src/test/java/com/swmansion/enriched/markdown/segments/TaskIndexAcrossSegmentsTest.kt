@@ -89,7 +89,7 @@ class TaskIndexAcrossSegmentsTest {
     assertNotEquals(before[2].signature, after[2].signature)
     assertEquals(listOf(2), taskIndices(after[2]))
 
-    val quote = MarkdownASTNode(NodeType.Blockquote, children = listOf(tasks("q")))
+    val quote = MarkdownASTNode(NodeType.Blockquote, children = listOf(tasks("q"), codeBlock()))
     val quoteBefore = render(document(tasks("first"), quote))[1]
     val quoteAfter = render(document(tasks("first", "new"), quote))[1]
     assertNotEquals(quoteBefore.signature, quoteAfter.signature)

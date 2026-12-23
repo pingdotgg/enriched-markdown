@@ -38,7 +38,30 @@ sealed interface MarkdownSegment {
 const val BLOCK_SLOT_ID_ATTRIBUTE = "blockSlotId"
 const val BLOCK_SLOT_KIND_ATTRIBUTE = "blockSlotKind"
 
+/**
+ * Whether a quote can render inside the text around it, which lets a selection run through it.
+ * Blocks that need a view of their own keep the quote in a container view.
+ */
+private fun fitsInText(quote: MarkdownASTNode): Boolean =
+  quote.children.all { child ->
+    child.getAttribute(BLOCK_SLOT_ID_ATTRIBUTE) == null &&
+      when (child.type) {
+        MarkdownASTNode.NodeType.Table,
+        MarkdownASTNode.NodeType.LatexMathDisplay,
+        MarkdownASTNode.NodeType.CodeBlock,
+        MarkdownASTNode.NodeType.Video,
+        MarkdownASTNode.NodeType.Admonition,
+        -> false
+
+        MarkdownASTNode.NodeType.Blockquote -> fitsInText(child)
+
+        else -> true
+      }
+  }
+
 fun splitASTIntoSegments(root: MarkdownASTNode): List<MarkdownSegment> {
+  // A quote's own content keeps its nested quotes in views: the container draws only its own bar.
+  val isQuoteContent = root.type == MarkdownASTNode.NodeType.Blockquote || root.type == MarkdownASTNode.NodeType.Admonition
   val segments = mutableListOf<MarkdownSegment>()
   val currentTextNodes = mutableListOf<MarkdownASTNode>()
 
@@ -81,8 +104,12 @@ fun splitASTIntoSegments(root: MarkdownASTNode): List<MarkdownSegment> {
       MarkdownASTNode.NodeType.Blockquote,
       MarkdownASTNode.NodeType.Admonition,
       -> {
-        flushTextNodes()
-        segments.add(MarkdownSegment.Blockquote(child))
+        if (child.type == MarkdownASTNode.NodeType.Blockquote && !isQuoteContent && fitsInText(child)) {
+          currentTextNodes.add(child)
+        } else {
+          flushTextNodes()
+          segments.add(MarkdownSegment.Blockquote(child))
+        }
       }
 
       MarkdownASTNode.NodeType.Video -> {

@@ -3,6 +3,8 @@
 #import "../../ios/parser/ENRMTextLinkAttributes.h"
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/segments/ENRMBlockquoteContainerView.h"
+#import "../../ios/segments/RenderedMarkdownSegment.h"
+#import "../../ios/segments/SegmentRenderer.h"
 #import "../../ios/styles/StyleConfig.h"
 #import "../../ios/utils/ENRMAccessibilityLabels.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
@@ -277,6 +279,50 @@ static void ENRMPerform(UIAction *action)
                           ENRMCopy(@"42", ENRMSelectionCopyFormatPlain, range),
                           ENRMCopy(@"**42**", ENRMSelectionCopyFormatMarkdown, range),
                         ]));
+}
+
+// A selection cannot leave the view it started in, so a quote that is only text shares its neighbors' view.
+- (void)testASelectionRunsThroughAQuoteOfText
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  NSArray<ENRMRenderedSegment *> * (^render)(NSString *) = ^(NSString *quote) {
+    NSString *markdown = [NSString stringWithFormat:@"before\n\n%@\n\nafter\n", quote];
+    return ENRMRenderSegmentsFromAST(ENRMParse(markdown), config, NO, YES, 0, NSLineBreakStrategyStandard, NO, 0);
+  };
+
+  for (NSString *quote in @[ @"> quote", @"> quote\n>\n> - item\n>\n> > nested" ]) {
+    NSArray<ENRMRenderedSegment *> *segments = render(quote);
+    XCTAssertEqual(segments.count, 1u, @"%@", quote);
+    NSString *text = segments.firstObject.textResult.attributedText.string;
+    XCTAssertTrue([text containsString:@"before"] && [text containsString:@"quote"] && [text containsString:@"after"]);
+  }
+  for (NSString *quote in @[
+         @"> ```\n> code\n> ```", @"> | t |\n> |---|\n> | 1 |", @"> > ```\n> > code\n> > ```", @"> [!NOTE]\n> note"
+       ]) {
+    NSArray<ENRMRenderedSegment *> *segments = render(quote);
+    XCTAssertEqual(segments.count, 3u, @"%@", quote);
+    XCTAssertNotNil(segments[1].blockquoteSegment, @"%@", quote);
+  }
+}
+
+- (void)testAQuoteEndsWithoutTheMarginOfItsLastBlock
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setH1MarginBottom:3];
+  [config setParagraphMarginBottom:8];
+  [config setBlockquoteMarginBottom:20];
+  NSAttributedString *text = ENRMRenderASTNodes(ENRMParse(@"> # title\n>\n> one\n>\n> two\n\nafter").children, config,
+                                                NO, YES, 0, NSLineBreakStrategyStandard, 0)
+                                 .attributedText;
+  CGFloat (^spacing)(NSString *) = ^(NSString *word) {
+    NSParagraphStyle *style = [text attribute:NSParagraphStyleAttributeName
+                                      atIndex:[text.string rangeOfString:word].location
+                               effectiveRange:NULL];
+    return style.paragraphSpacing;
+  };
+  XCTAssertEqual(spacing(@"title"), 3);
+  XCTAssertEqual(spacing(@"one"), 8);
+  XCTAssertEqual(spacing(@"two"), 0);
 }
 
 @end

@@ -112,6 +112,10 @@ static NSArray<NSNumber *> *ENRMTaskIndices(NSArray<ENRMRenderedSegment *> *segm
       @"no tasks\n"
       @"\n"
       @"> - [ ] b\n"
+      @">\n"
+      @"> ```\n"
+      @"> code\n"
+      @"> ```\n"
       @"\n"
       @"- [ ] c\n";
   NSArray<ENRMRenderedSegment *> *before = ENRMRender([@"- [ ] a\n\n" stringByAppendingString:rest]);
