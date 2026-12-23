@@ -109,6 +109,24 @@ class ImageSpan(
   private var onBoxHeightChanged: (() -> Unit)? = null
   private var boxHeightReported = false
 
+  // An inline image keeps its aspect ratio at the inline height, shrinking both sides to fit a
+  // narrower line. Square until its size is known.
+  private var inlineWidth: Int = height
+
+  private fun fitInlineBox() {
+    val (intrinsicWidth, intrinsicHeight) = intrinsicImageSize()
+    val width =
+      if (intrinsicWidth > 0 && intrinsicHeight > 0) {
+        (height.toFloat() * intrinsicWidth / intrinsicHeight).roundToInt().coerceAtLeast(1)
+      } else {
+        height
+      }
+    // An inline image's cachedWidth is its line's width after leading margins.
+    val shrinks = intrinsicWidth > 0 && cachedWidth in 1 until width
+    inlineWidth = if (shrinks) cachedWidth else width
+    boxHeight = if (shrinks) (height.toFloat() * cachedWidth / width).roundToInt().coerceAtLeast(1) else height
+  }
+
   private fun intrinsicImageSize(): Pair<Int, Int> {
     sourceDrawable?.let { return it.intrinsicWidth to it.intrinsicHeight }
     val cached = ImageCache.getOriginal(requestKey) ?: return 0 to 0
@@ -118,7 +136,6 @@ class ImageSpan(
   // Sizing precedence: aspectRatio > maxHeight > height. Returns the legacy fixed
   // height when no new knob is set.
   private fun resolveBoxHeight(targetWidth: Int): Int {
-    if (isInline) return height
     if (aspectRatio > 0f && targetWidth > 0) {
       return (targetWidth / aspectRatio).toInt().coerceAtLeast(1)
     }
@@ -141,10 +158,14 @@ class ImageSpan(
     if (widthPx <= 0) return false
     val available = availableWidthIn(text, widthPx)
     if (isInline) {
-      // Only a failure chip depends on the width: it is no wider than its line.
-      val previousWidth = getDrawable().bounds.right
+      val previousSize = currentSize()
       cachedWidth = available
-      return getDrawable().bounds.right != previousWidth
+      if (!loadFailed) {
+        val previousBox = inlineWidth to boxHeight
+        fitInlineBox()
+        if (inlineWidth to boxHeight != previousBox) assignLoadedDrawable(inlineWidth)
+      }
+      return currentSize() != previousSize
     }
     if (available <= 0) return false
     // The height can change at the same width: a download caches the image before its callback runs.
@@ -181,6 +202,7 @@ class ImageSpan(
     if (bitmap == null) {
       ImageCache.markFailed(requestKey)
       loadFailed = true
+      if (isInline) boxHeight = height
       if (!wasFailed) refreshForSize(previousSize)
       return
     }
@@ -193,7 +215,8 @@ class ImageSpan(
   private fun wrapAndAssignDrawable(placeholderSize: Pair<Int, Int>) {
     val targetWidth =
       if (isInline) {
-        height
+        fitInlineBox()
+        inlineWidth
       } else {
         // A view that has no size yet keeps the width the image was prepared with.
         cachedWidth = viewRef?.get()?.let { getAvailableWidth(it) }?.takeIf { it > 0 } ?: cachedWidth
@@ -211,7 +234,7 @@ class ImageSpan(
       // onMeasure may have fitted the box already, but the component's height can predate that.
       viewRef?.get()?.let { notifyBoxHeightMayHaveChanged(it) }
     } else {
-      // An inline image turning into a failure chip, or back, can re-wrap its line.
+      // An inline image taking its loaded width, or a failure chip's, can re-wrap its line.
       requestReflow(inlineSizeChanged = isInline)
     }
   }
@@ -220,7 +243,7 @@ class ImageSpan(
 
   private fun assignLoadedDrawable(targetWidth: Int) {
     val base = sourceDrawable ?: return
-    boxHeight = resolveBoxHeight(targetWidth)
+    if (!isInline) boxHeight = resolveBoxHeight(targetWidth)
 
     val cachedBitmap = ImageCache.getProcessed(requestKey, targetWidth, boxHeight, borderRadiusPx, resizeMode)
 
@@ -277,7 +300,7 @@ class ImageSpan(
   // (maxHeight fitted, aspectRatio at a late width). The React container height
   // was measured with the pre-load value, so ask the owning component to
   // re-measure; it only propagates when the stored height actually changed.
-  // An inline image turning into a failure chip (or back) can re-wrap its line.
+  // An inline image taking its loaded width, or a failure chip's, can re-wrap its line.
   private fun notifyBoxHeightMayHaveChanged(
     view: TextView,
     inlineSizeChanged: Boolean = false,
@@ -363,7 +386,7 @@ class ImageSpan(
     }
     val drawable = loadedDrawable ?: transparentDrawable
     if (drawable !is ScaledImageDrawable) {
-      val drawableWidth = if (isInline) height else cachedWidth.takeIf { it > 0 } ?: drawable.intrinsicWidth
+      val drawableWidth = if (isInline) inlineWidth else cachedWidth.takeIf { it > 0 } ?: drawable.intrinsicWidth
       drawable.setBounds(0, 0, drawableWidth.coerceAtLeast(0), boxHeight.coerceAtLeast(0))
     }
     return drawable
@@ -382,7 +405,7 @@ class ImageSpan(
       val imageTop = inlineImageTop(paint)
       fm.ascent = minOf(fm.ascent, floor(imageTop).toInt())
       fm.top = minOf(fm.top, fm.ascent)
-      fm.descent = maxOf(fm.descent, ceil(imageTop + height).toInt())
+      fm.descent = maxOf(fm.descent, ceil(imageTop + boxHeight).toInt())
       fm.bottom = maxOf(fm.bottom, fm.descent)
     }
     return getDrawable().bounds.right
@@ -391,7 +414,7 @@ class ImageSpan(
   /** The inline image's top relative to the baseline: centered on the cap height, as iOS places inline attachments. */
   private fun inlineImageTop(paint: Paint): Float {
     paint.getTextBounds("H", 0, 1, capBounds)
-    return -(capBounds.height() + height) / 2f
+    return -(capBounds.height() + boxHeight) / 2f
   }
 
   override fun chooseHeight(

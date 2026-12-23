@@ -2,6 +2,7 @@
 #import "ENRMImageAttachment.h"
 #import "ENRMLocalImageLoader.h"
 #import <CommonCrypto/CommonDigest.h>
+#import <SDWebImageSVGCoder/SDImageSVGCoder.h>
 #include <TargetConditionals.h>
 
 static const NSUInteger kDiskCacheMemoryCapacity = 10 * 1024 * 1024;
@@ -13,6 +14,121 @@ NSUInteger ENRMImageByteCost(RCTUIImage *image)
   if (!cgImage)
     return 0;
   return CGImageGetBytesPerRow(cgImage) * CGImageGetHeight(cgImage);
+}
+
+// CoreSVG ignores ":hover" and applies the rule at rest, which recolours the count of a Shields
+// social badge. Nothing hovers a decoded image, so drop those selectors, and rules left with none.
+static NSString *ENRMCssWithoutHover(NSString *css)
+{
+  NSCharacterSet *braces = [NSCharacterSet characterSetWithCharactersInString:@"{}"];
+  NSMutableString *kept = [NSMutableString stringWithCapacity:css.length];
+  NSUInteger position = 0;
+  while (position < css.length) {
+    NSRange brace = [css rangeOfCharacterFromSet:braces options:0 range:NSMakeRange(position, css.length - position)];
+    if (brace.location == NSNotFound)
+      break;
+    NSString *selectors = [css substringWithRange:NSMakeRange(position, brace.location - position)];
+    position = NSMaxRange(brace);
+    if ([css characterAtIndex:brace.location] == '{' && [selectors containsString:@":hover"]) {
+      NSRange cdata = [selectors rangeOfString:@"<![CDATA["];
+      if (cdata.location != NSNotFound) {
+        [kept appendString:[selectors substringToIndex:NSMaxRange(cdata)]];
+        selectors = [selectors substringFromIndex:NSMaxRange(cdata)];
+      }
+      NSPredicate *atRest = [NSPredicate predicateWithFormat:@"NOT SELF CONTAINS ':hover'"];
+      NSArray<NSString *> *remaining =
+          [[selectors componentsSeparatedByString:@","] filteredArrayUsingPredicate:atRest];
+      if (remaining.count == 0) {
+        NSRange end = [css rangeOfString:@"}" options:0 range:NSMakeRange(position, css.length - position)];
+        position = end.location == NSNotFound ? css.length : NSMaxRange(end);
+        continue;
+      }
+      selectors = [remaining componentsJoinedByString:@","];
+    }
+    [kept appendString:selectors];
+    [kept appendString:[css substringWithRange:brace]];
+  }
+  [kept appendString:[css substringFromIndex:position]];
+  return kept;
+}
+
+static NSString *ENRMSvgWithoutHover(NSString *svg)
+{
+  if (![svg containsString:@":hover"])
+    return svg;
+  NSMutableString *result = [NSMutableString stringWithCapacity:svg.length];
+  NSUInteger position = 0;
+  while (position < svg.length) {
+    NSRange rest = NSMakeRange(position, svg.length - position);
+    NSRange open = [svg rangeOfString:@"<style" options:0 range:rest];
+    NSRange close = open.location == NSNotFound
+                        ? open
+                        : [svg rangeOfString:@"</style"
+                                     options:0
+                                       range:NSMakeRange(open.location, svg.length - open.location)];
+    NSRange tagEnd = close.location == NSNotFound
+                         ? close
+                         : [svg rangeOfString:@">"
+                                      options:0
+                                        range:NSMakeRange(open.location, close.location - open.location)];
+    if (tagEnd.location == NSNotFound) {
+      if (close.location == NSNotFound)
+        break;
+      [result appendString:[svg substringWithRange:NSMakeRange(position, NSMaxRange(close) - position)]];
+    } else {
+      NSUInteger cssStart = NSMaxRange(tagEnd);
+      [result appendString:[svg substringWithRange:NSMakeRange(position, cssStart - position)]];
+      [result
+          appendString:ENRMCssWithoutHover([svg substringWithRange:NSMakeRange(cssStart, close.location - cssStart)])];
+      [result appendString:[svg substringWithRange:close]];
+    }
+    position = NSMaxRange(close);
+  }
+  [result appendString:[svg substringFromIndex:position]];
+  return result;
+}
+
+// CoreSVG skips everything inside an <a>, and Shields badges put their labels there. A link
+// does nothing in a decoded image, so draw it as the group it otherwise is.
+static NSData *ENRMSvgDataForCoreSVG(NSData *data)
+{
+  NSString *svg = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+  if (!svg)
+    return data;
+  svg = ENRMSvgWithoutHover(svg);
+  static NSRegularExpression *linkTag;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    linkTag = [NSRegularExpression regularExpressionWithPattern:@"<(/?)((?:[A-Za-z_][\\w.-]*:)?)a(?=[\\s/>])"
+                                                        options:0
+                                                          error:nil];
+  });
+  return [[linkTag stringByReplacingMatchesInString:svg
+                                            options:0
+                                              range:NSMakeRange(0, svg.length)
+                                       withTemplate:@"<$1$2g"] dataUsingEncoding:NSUTF8StringEncoding];
+}
+
+RCTUIImage *ENRMDecodeImageData(NSData *data)
+{
+  if (data.length == 0)
+    return nil;
+#if !TARGET_OS_OSX
+  RCTUIImage *image = [RCTUIImage imageWithData:data];
+#else
+  RCTUIImage *image = [[RCTUIImage alloc] initWithData:data];
+#endif
+  if (image)
+    return image;
+  SDImageSVGCoder *svg = SDImageSVGCoder.sharedCoder;
+  // A vector image: it draws sharp at whatever size the attachment scales it to.
+  return [svg canDecodeFromData:data] ? [svg decodedImageWithData:ENRMSvgDataForCoreSVG(data) options:nil] : nil;
+}
+
+NSUInteger ENRMDecodedImageCost(RCTUIImage *image, NSData *data)
+{
+  NSUInteger cost = ENRMImageByteCost(image);
+  return cost > 0 ? cost : data.length;
 }
 
 static NSDictionary<NSString *, NSString *> *ENRMNormalizedImageHeaders(NSDictionary<NSString *, NSString *> *headers)
@@ -145,16 +261,12 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *> 
   NSURLSession *session = headers.count > 0 ? _headerSession : _session;
   [[session dataTaskWithRequest:request
               completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-#if !TARGET_OS_OSX
-                RCTUIImage *image = (data && !error) ? [RCTUIImage imageWithData:data] : nil;
-#else
-        RCTUIImage *image = (data && !error) ? [[RCTUIImage alloc] initWithData:data] : nil;
-#endif
+                RCTUIImage *image = error ? nil : ENRMDecodeImageData(data);
 
                 if (image) {
                   [[ENRMImageAttachment originalImageCache] setObject:image
                                                                forKey:cacheKey
-                                                                 cost:ENRMImageByteCost(image)];
+                                                                 cost:ENRMDecodedImageCost(image, data)];
                 }
 
                 [self dispatchCallbacksForKey:cacheKey image:image];

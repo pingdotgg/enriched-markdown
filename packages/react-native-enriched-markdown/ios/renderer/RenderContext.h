@@ -33,6 +33,8 @@ typedef NS_ENUM(NSInteger, ListType) { ListTypeUnordered, ListTypeOrdered };
 @property (nonatomic, strong) NSDictionary *cachedTextAttributes;
 @end
 
+@class MarkdownASTNode;
+
 @interface RenderContext : NSObject
 @property (nonatomic, strong) NSMutableArray<NSValue *> *linkRanges;
 @property (nonatomic, strong) NSMutableArray<NSString *> *linkURLs;
@@ -49,6 +51,8 @@ typedef NS_ENUM(NSInteger, ListType) { ListTypeUnordered, ListTypeOrdered };
 @property (nonatomic, strong) BlockStyle *currentBlockStyle;
 @property (nonatomic, assign) NSInteger currentHeadingLevel;
 @property (nonatomic, assign) NSInteger blockquoteDepth;
+/// The paragraph being rendered; an image that opens a line reads its siblings from it.
+@property (nonatomic, strong, nullable) MarkdownASTNode *currentParagraph;
 @property (nonatomic, assign) NSInteger listDepth;
 @property (nonatomic, assign) ListType listType;
 @property (nonatomic, assign) NSInteger listItemNumber;

@@ -3,10 +3,15 @@ package com.swmansion.enriched.markdown.utils.text
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import androidx.core.graphics.createBitmap
+import com.caverock.androidsvg.SVG
 import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Call
@@ -14,12 +19,18 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
 
 object ImageDownloader {
   private const val TAG = "ImageDownloader"
+  private const val MAX_SVG_SIDE = 4096f
+  private const val EMBEDDED_SVG_SIDE = 64
+  private const val EMBEDDED_SVG = "data:image/svg+xml;base64,"
+  private val EMBEDDED_SVG_REGEX = Regex(Regex.escape(EMBEDDED_SVG) + "([A-Za-z0-9+/=]++)")
   private const val DISK_CACHE_SIZE = 100L * 1024 * 1024
   private const val TIMEOUT = 15L
 
@@ -32,6 +43,7 @@ object ImageDownloader {
   @Volatile
   private var headerClient: OkHttpClient? = null
   private var maxTargetWidth: Int = 0
+  private var density: Float = 1f
 
   private val inFlight = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
 
@@ -44,6 +56,7 @@ object ImageDownloader {
       client ?: buildClient(context).also {
         client = it
         maxTargetWidth = context.applicationContext.resources.displayMetrics.widthPixels
+        density = context.applicationContext.resources.displayMetrics.density
       }
     }
 
@@ -132,7 +145,7 @@ object ImageDownloader {
             response.use {
               try {
                 val bytes = it.body?.bytes() ?: return@use null
-                decodeDownsampled(bytes, maxTargetWidth)
+                decodeDownsampled(bytes, maxTargetWidth, density)
               } catch (_: OutOfMemoryError) {
                 Log.e(TAG, "OOM decoding image: $url")
                 null
@@ -160,20 +173,86 @@ object ImageDownloader {
   private fun decodeDownsampled(
     bytes: ByteArray,
     targetWidth: Int,
+    density: Float,
     maxDimension: Int? = null,
   ): Bitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    if (opts.outWidth <= 0 || opts.outHeight <= 0) return decodeSvg(bytes, targetWidth, density, maxDimension)
     return decodeWithSampleSize(opts, targetWidth, maxDimension) {
       BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it)
     }
+  }
+
+  /**
+   * Rasterizes SVG bytes, which BitmapFactory cannot read, at the screen density and no
+   * wider than [targetWidth] (or [maxDimension] on the long side). Detected by content:
+   * badge services serve SVG from URLs without an extension.
+   */
+  private fun decodeSvg(
+    bytes: ByteArray,
+    targetWidth: Int,
+    density: Float,
+    maxDimension: Int?,
+  ): Bitmap? {
+    val source = String(bytes, Charsets.UTF_8)
+    if (!source.contains("<svg")) return null
+    return try {
+      renderSvg(rasterizeEmbeddedSvgs(source, density)) { width, height ->
+        val limit = if (maxDimension != null) maxDimension / maxOf(width, height) else targetWidth / width
+        minOf(density, limit, MAX_SVG_SIDE / maxOf(width, height))
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to decode SVG", e)
+      null
+    } catch (_: StackOverflowError) {
+      // AndroidSVG walks the document recursively.
+      Log.e(TAG, "SVG is nested too deeply")
+      null
+    }
+  }
+
+  // AndroidSVG draws an <image> only from raster data, and Shields embeds its logos as SVG.
+  private fun rasterizeEmbeddedSvgs(
+    source: String,
+    density: Float,
+  ): String {
+    if (!source.contains(EMBEDDED_SVG)) return source
+    return EMBEDDED_SVG_REGEX.replace(source) { match ->
+      val svg = String(Base64.decode(match.groupValues[1], Base64.DEFAULT), Charsets.UTF_8)
+      val bitmap =
+        renderSvg(svg) { width, height -> EMBEDDED_SVG_SIDE * density / maxOf(width, height) }
+          ?: return@replace match.value
+      val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      "data:image/png;base64," + Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)
+    }
+  }
+
+  private inline fun renderSvg(
+    source: String,
+    scaleFor: (width: Float, height: Float) -> Float,
+  ): Bitmap? {
+    val svg = SVG.getFromString(source)
+    val viewBox = svg.documentViewBox
+    val width = svg.documentWidth.takeIf { it > 0f } ?: viewBox?.width() ?: return null
+    val height = svg.documentHeight.takeIf { it > 0f } ?: viewBox?.height() ?: return null
+    if (width <= 0f || height <= 0f) return null
+    // Without a viewBox the document draws at its own size instead of scaling to the bitmap.
+    if (viewBox == null) svg.setDocumentViewBox(0f, 0f, width, height)
+    // A root width and height draw at that many pixels, ignoring the larger viewport.
+    svg.setDocumentWidth("100%")
+    svg.setDocumentHeight("100%")
+    val scale = scaleFor(width, height)
+    val bitmap = createBitmap(ceil(width * scale).toInt().coerceAtLeast(1), ceil(height * scale).toInt().coerceAtLeast(1))
+    svg.renderToCanvas(Canvas(bitmap), RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()))
+    return bitmap
   }
 
   fun decodeBytesDownsampled(
     context: Context,
     bytes: ByteArray,
     maxDimension: Int? = null,
-  ): Bitmap? = decodeDownsampled(bytes, context.resources.displayMetrics.widthPixels, maxDimension)
+  ): Bitmap? = context.resources.displayMetrics.let { decodeDownsampled(bytes, it.widthPixels, it.density, maxDimension) }
 
   fun decodeFileDownsampled(
     context: Context,
@@ -183,6 +262,10 @@ object ImageDownloader {
     val targetWidth = context.resources.displayMetrics.widthPixels
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, opts)
+    if (opts.outWidth <= 0 || opts.outHeight <= 0) {
+      val file = File(path).takeIf { it.isFile } ?: return null
+      return decodeSvg(file.readBytes(), targetWidth, context.resources.displayMetrics.density, maxDimension)
+    }
     return decodeWithSampleSize(opts, targetWidth, maxDimension) {
       BitmapFactory.decodeFile(path, it)
     }

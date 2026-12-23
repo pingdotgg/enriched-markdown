@@ -42,6 +42,12 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 @property (nonatomic, weak) NSTextContainer *textContainer;
 @property (nonatomic, weak) ENRMPlatformTextView *textView;
 @property (nonatomic, strong) RCTUIImage *originalImage;
+/// The loaded image's size, known as soon as it arrives on any thread; inline layout reads this.
+@property (atomic, assign) CGSize intrinsicImageSize;
+/// Width of the line an inline image was last laid out on (0 until then).
+@property (nonatomic, assign) CGFloat inlineLineWidth;
+/// Layout or measurement was given the square of an inline image whose size was not known yet.
+@property (atomic, assign) BOOL measuredAsSquare;
 @property (nonatomic, strong) RCTUIImage *loadedImage;
 @property (nonatomic, strong) RCTUIImage *placeholderImage;
 @property (nonatomic, copy) NSString *lastProcessedKey;
@@ -164,6 +170,22 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   return self.cachedHeight;
 }
 
+// The inline box keeps the image's aspect ratio at the inline height, shrinking both sides to
+// fit a narrower line. Square until the image's size is known.
+- (CGSize)inlineSizeForLineWidth:(CGFloat)lineWidth
+{
+  CGFloat height = self.cachedHeight;
+  CGSize source = self.intrinsicImageSize;
+  if (source.width <= 0 || source.height <= 0)
+    return CGSizeMake(height, height);
+  CGFloat width = height * source.width / source.height;
+  if (lineWidth > 0 && width > lineWidth) {
+    height *= lineWidth / width;
+    width = lineWidth;
+  }
+  return CGSizeMake(width, height);
+}
+
 // True when resizeMode is unset ('') - legacy always implies a fixed height box.
 
 - (BOOL)isLegacyBlockSizing
@@ -209,6 +231,13 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   CGFloat width = self.isInline ? height : (available > 0 ? available : height);
   if (self.isInline && self.loadFailed) {
     width = [self.failurePlaceholder chipWidthForHeight:height maxWidth:available];
+  } else if (self.isInline) {
+    self.inlineLineWidth = available;
+    if (self.intrinsicImageSize.width <= 0)
+      self.measuredAsSquare = YES;
+    CGSize size = [self inlineSizeForLineWidth:available];
+    width = size.width;
+    height = size.height;
   }
 
   if (!self.isInline) {
@@ -266,7 +295,10 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 
 - (void)handleLoadedImage:(RCTUIImage *)image
 {
-  // The downloader completes synchronously on cache hits, which can happen on the render queue
+  // The downloader completes synchronously on cache hits, which can happen on the render queue,
+  // where the text is measured before main runs: record the size now, adopt the image on main.
+  if (image)
+    self.intrinsicImageSize = image.size;
   if (!NSThread.isMainThread) {
     dispatch_async(dispatch_get_main_queue(), ^{ [self handleLoadedImage:image]; });
     return;
@@ -295,7 +327,14 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
     return;
   }
 
-  [self processAndApplyImage:image withTargetWidth:self.cachedHeight inDraw:NO];
+  CGSize box = [self inlineSizeForLineWidth:self.inlineLineWidth];
+  if (self.measuredAsSquare) {
+    self.measuredAsSquare = NO;
+    if (!CGSizeEqualToSize(box, CGSizeMake(self.cachedHeight, self.cachedHeight)))
+      [self refreshDisplayAfterInlineSizeChange:YES];
+  }
+
+  [self processAndApplyImage:image withTargetWidth:box.width inDraw:NO];
 }
 
 // `inDraw`: called from imageForBounds:, whose draw returns a cached image itself.
@@ -304,7 +343,8 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   if (targetWidth <= 0)
     return;
 
-  CGFloat boxHeight = self.isInline ? self.cachedHeight : [self resolvedBoxHeightForWidth:targetWidth];
+  CGFloat boxHeight =
+      self.isInline ? [self inlineSizeForLineWidth:targetWidth].height : [self resolvedBoxHeightForWidth:targetWidth];
 
   NSString *drawingMode = self.isInline ? @"inline" : self.cachedResizeMode;
   NSString *processedKey =
@@ -344,7 +384,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
     dispatch_async(dispatch_get_main_queue(), ^{
       strongSelf.loadedImage = processedImage;
       if (strongSelf.isInline) {
-        strongSelf.bounds = CGRectMake(0, 0, strongSelf.cachedHeight, strongSelf.cachedHeight);
+        strongSelf.bounds = CGRectMake(0, 0, targetWidth, boxHeight);
       }
       [strongSelf refreshDisplay];
     });
@@ -437,7 +477,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   [self refreshDisplayAfterInlineSizeChange:NO];
 }
 
-// An inline image only changes width when it turns into a failure chip or back from one.
+// An inline image changes size when it loads, and when it turns into a failure chip or back from one.
 - (void)refreshDisplayAfterInlineSizeChange:(BOOL)inlineSizeChanged
 {
   // Notify self-drawing hosts (e.g. a table grid) that rasterize us via

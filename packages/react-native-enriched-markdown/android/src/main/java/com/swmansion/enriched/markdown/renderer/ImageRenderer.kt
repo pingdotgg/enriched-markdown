@@ -17,7 +17,7 @@ class ImageRenderer : NodeRenderer {
   ) {
     val imageUrl = node.getAttribute("url") ?: return
 
-    val isInline = builder.isInlineImage()
+    val isInline = builder.isInlineImage() || factory.currentParagraph?.isImageRow() == true
     val start = builder.length
 
     // Append Object Replacement Character as the span anchor
@@ -60,5 +60,33 @@ class ImageRenderer : NodeRenderer {
   ) {
     node.content.let { buffer.append(it) }
     node.children.forEach { child -> appendChildText(child, buffer) }
+  }
+
+  /** Two or more images, linked or not, with only breaks and spaces between: a badge row. */
+  private fun MarkdownASTNode.isImageRow(): Boolean {
+    var images = 0
+    for (child in children) {
+      when (child.type) {
+        MarkdownASTNode.NodeType.Image -> {
+          images++
+        }
+
+        MarkdownASTNode.NodeType.Link -> {
+          if (child.children.isEmpty() || child.children.any { it.type != MarkdownASTNode.NodeType.Image }) return false
+          images += child.children.size
+        }
+
+        MarkdownASTNode.NodeType.LineBreak, MarkdownASTNode.NodeType.SoftBreak -> {}
+
+        MarkdownASTNode.NodeType.Text -> {
+          if (child.content.isNotBlank()) return false
+        }
+
+        else -> {
+          return false
+        }
+      }
+    }
+    return images >= 2
   }
 }

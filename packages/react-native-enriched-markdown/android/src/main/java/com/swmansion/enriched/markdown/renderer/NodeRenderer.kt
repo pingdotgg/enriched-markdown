@@ -36,6 +36,10 @@ class RendererFactory(
 
   val styleCache = SpanStyleCache(config.style)
 
+  /** The paragraph being rendered; an image that opens a line reads its siblings from it. */
+  var currentParagraph: MarkdownASTNode? = null
+    private set
+
   /**
    * Spans registered here are applied after the full document tree is rendered, so they
    * always end up after block-level spans in the SpannableStringBuilder's internal array.
@@ -104,6 +108,7 @@ class RendererFactory(
   fun resetForNewRender() {
     blockStyleContext.resetForNewRender()
     lastTextSpan = null
+    currentParagraph = null
     deferredSpans.clear()
     afterRenderActions.clear()
   }
@@ -192,7 +197,10 @@ class RendererFactory(
     onLinkPress: ((String) -> Unit)?,
     onLinkLongPress: ((String) -> Unit)?,
   ) {
+    val enclosingParagraph = currentParagraph
+    if (node.type == MarkdownASTNode.NodeType.Paragraph) currentParagraph = node
     renderNodes(node.children, builder, onLinkPress, onLinkLongPress)
+    currentParagraph = enclosingParagraph
   }
 
   /**
