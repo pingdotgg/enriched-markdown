@@ -33,6 +33,8 @@ data class SelectionMenuConfig(
   val copyImageUrl: Boolean = true,
   val copyLabel: String = "",
   val copyAsMarkdownLabel: String = "",
+  val copyTableLabel: String = "",
+  val copyTableAsMarkdownLabel: String = "",
   val copyImageUrlLabel: String = "",
   val copyImageUrlsLabel: String = "",
   // Plural templates indexed by image count (0..100). Empty when no pluralLabels
@@ -191,13 +193,14 @@ fun createSelectionActionModeCallback(
 fun TextView.copySelection(
   format: SelectionCopyFormat,
   onSelectionCopy: OnSelectionCopy?,
+  linksAsMarkdown: Boolean = (this as? AccessibleMarkdownTextView)?.copiesLinksAsMarkdown == true,
 ): Boolean {
   // A keyboard selection made backwards has its start after its end.
   val start = minOf(selectionStart, selectionEnd)
   val end = maxOf(selectionStart, selectionEnd)
   val copied =
     when (format) {
-      SelectionCopyFormat.PLAIN -> copyWithHTML(start, end)
+      SelectionCopyFormat.PLAIN -> copyWithHTML(start, end, linksAsMarkdown)
       SelectionCopyFormat.MARKDOWN -> copyMarkdownToClipboard()
       SelectionCopyFormat.IMAGE_URLS -> copyImageUrlsToClipboard()
     } ?: return false
@@ -224,13 +227,14 @@ private fun TextView.writeClip(clip: ClipData): Boolean {
 private fun TextView.copyWithHTML(
   start: Int,
   end: Int,
+  linksAsMarkdown: Boolean,
 ): String? {
   if (start < 0 || start >= end) return null
 
   val spannable = text as? Spannable ?: return null
   val selectedText = spannable.subSequence(start, end)
   val plainText =
-    if ((this as? AccessibleMarkdownTextView)?.copiesLinksAsMarkdown == true && selectedText is Spanned) {
+    if (linksAsMarkdown && selectedText is Spanned) {
       plainTextWithMarkdownLinks(selectedText)
     } else {
       selectedText.toString()

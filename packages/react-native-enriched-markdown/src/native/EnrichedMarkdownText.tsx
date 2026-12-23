@@ -130,6 +130,8 @@ export type {
 // resolved here (JS-side) so the native code always receives a concrete string.
 const DEFAULT_COPY_LABEL = 'Copy';
 const DEFAULT_COPY_AS_MARKDOWN_LABEL = 'Copy as Markdown';
+const DEFAULT_COPY_TABLE_LABEL = 'Copy table';
+const DEFAULT_COPY_TABLE_AS_MARKDOWN_LABEL = 'Copy table as Markdown';
 const DEFAULT_COPY_IMAGE_URL_LABEL = 'Copy Image URL';
 const DEFAULT_COPY_IMAGE_URLS_LABEL = 'Copy {count} Image URLs';
 
@@ -644,6 +646,8 @@ export const EnrichedMarkdownText = ({
       | {
           copy?: unknown;
           copyAsMarkdown?: unknown;
+          copyTable?: { label?: string };
+          copyTableAsMarkdown?: { label?: string };
           copyImageUrl?: unknown;
         }
       | undefined;
@@ -675,6 +679,10 @@ export const EnrichedMarkdownText = ({
       copyImageUrl: copyImageUrl.enabled,
       copyLabel: copy.label,
       copyAsMarkdownLabel: copyAsMarkdown.label,
+      copyTableLabel: config?.copyTable?.label ?? DEFAULT_COPY_TABLE_LABEL,
+      copyTableAsMarkdownLabel:
+        config?.copyTableAsMarkdown?.label ??
+        DEFAULT_COPY_TABLE_AS_MARKDOWN_LABEL,
       copyImageUrlLabel: copyImageUrl.label,
       copyImageUrlsLabel: pluralLabels?.other ?? DEFAULT_COPY_IMAGE_URLS_LABEL,
       copyImageUrlPluralTemplates: buildPluralTemplates(

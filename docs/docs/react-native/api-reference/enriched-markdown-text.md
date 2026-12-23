@@ -636,6 +636,8 @@ Controls the built-in actions in the native text selection menu (and the table/m
 interface TextSelectionMenuConfig {
   copy?: { label?: string }; // system Copy: relabel only, cannot be hidden
   copyAsMarkdown?: { enabled?: boolean; label?: string };
+  copyTable?: { label?: string }; // Android: whole table, from a selection inside a cell
+  copyTableAsMarkdown?: { label?: string }; // Android
   copyImageUrl?: {
     // shown when the selection contains images
     enabled?: boolean;
