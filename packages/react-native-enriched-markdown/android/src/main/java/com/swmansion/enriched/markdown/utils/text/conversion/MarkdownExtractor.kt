@@ -152,9 +152,21 @@ object MarkdownExtractor {
     result: StringBuilder,
     state: ExtractionState,
   ) {
+    val previousQuoteDepth = state.blockquoteDepth
     val blockquotePrefix = detectBlockquote(spannable, segmentStart, segmentEnd, state)
     val listPrefix = detectList(spannable, segmentStart, segmentEnd, state)
     var segment = applyInlineFormatting(spannable, segmentText, segmentStart, segmentEnd)
+
+    if (state.quoteBlockEnded &&
+      !state.needsBlankLine &&
+      blockquotePrefix != null &&
+      previousQuoteDepth >= 0 &&
+      result.isAtLineStart()
+    ) {
+      // Without a quoted blank line the two blocks would be one paragraph.
+      result.append(">" + " >".repeat(minOf(previousQuoteDepth, state.blockquoteDepth))).append("\n")
+    }
+    state.quoteBlockEnded = false
 
     if (result.isAtLineStart() && !segmentText.startsWith("\n")) {
       segment = buildBlockPrefix(blockquotePrefix, listPrefix) + segment
@@ -214,13 +226,17 @@ object MarkdownExtractor {
         state.blockquoteDepth = -1
       }
 
-      !inList && state.listDepth >= 0 -> {
-        result.ensureBlankLine()
-        state.listDepth = -1
-      }
-
       inBlockquote || inList -> {
         if (!result.endsWith("\n")) result.append("\n")
+        if (!inList) {
+          state.quoteBlockEnded = true
+          state.listDepth = -1
+        }
+      }
+
+      state.listDepth >= 0 -> {
+        result.ensureBlankLine()
+        state.listDepth = -1
       }
 
       else -> {
@@ -425,6 +441,8 @@ object MarkdownExtractor {
     var blockquoteDepth: Int = -1,
     var listDepth: Int = -1,
     var needsBlankLine: Boolean = false,
+    /** A block other than a list item ended inside a quote. */
+    var quoteBlockEnded: Boolean = false,
     /** The code block whose fence is open, and the indent chosen for it on its first selected segment. */
     var codeBlock: CodeBlockSpan? = null,
     var codeBlockIndent: String = "",

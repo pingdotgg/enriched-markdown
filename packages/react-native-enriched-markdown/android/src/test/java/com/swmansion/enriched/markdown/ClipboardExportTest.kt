@@ -236,6 +236,27 @@ class ClipboardExportTest {
     assertEquals("```\nfirst\nsec\n```\n", MarkdownExtractor.extractFromSpannable(spannable, 0, end))
   }
 
+  @Test
+  fun blocksInAQuoteStaySeparateAndQuoted() {
+    val cases =
+      listOf(
+        listOf(line("one"), line("two")) to "> one\n>\n> two",
+        listOf(line("one"), quote(line("nested")), line("two")) to "> one\n>\n> > nested\n>\n> two",
+        listOf(quote(line("one"), line("two"))) to "> > one\n> >\n> > two",
+        listOf(line("one"), unorderedList(listItem(line("a")), listItem(line("b"))), line("two")) to
+          "> one\n>\n> - a\n> - b\n>\n> two",
+      )
+    for ((blocks, markdown) in cases) {
+      assertEquals("before\n\n$markdown\n\nafter", exportMarkdown(line("before"), quote(*blocks.toTypedArray()), line("after")))
+    }
+    assertEquals("> one\n\n> two", exportMarkdown(quote(line("one")), quote(line("two"))))
+  }
+
+  private fun line(content: String) = paragraph(text(content))
+
+  private fun quote(vararg children: MarkdownASTNode) =
+    MarkdownASTNode(MarkdownASTNode.NodeType.Blockquote, children = children.toList())
+
   private fun highlight(
     spannable: Spannable,
     vararg tokens: String,
