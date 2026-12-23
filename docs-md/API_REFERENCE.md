@@ -800,6 +800,10 @@ interface SelectionMenuConfig {
   copy?: { label?: string };
   /** "Copy as Markdown" action. @default { enabled: true, label: "Copy as Markdown" } */
   copyAsMarkdown?: { enabled?: boolean; label?: string };
+  /** Android: copies the whole table from a selection inside a cell. @default { label: "Copy table" } */
+  copyTable?: { label?: string };
+  /** Android: the same, as Markdown. @default { label: "Copy table as Markdown" } */
+  copyTableAsMarkdown?: { label?: string };
   /** "Copy Image URL" action, shown when the selection contains images. */
   copyImageUrl?: {
     enabled?: boolean;

@@ -87,6 +87,17 @@ export interface SelectionMenuConfig {
    */
   copyAsMarkdown?: { enabled?: boolean; label?: string };
   /**
+   * The whole-table copy actions in the menu of a selection inside a table cell.
+   * @default { label: "Copy table" }
+   * @platform android
+   */
+  copyTable?: { label?: string };
+  /**
+   * @default { label: "Copy table as Markdown" }
+   * @platform android
+   */
+  copyTableAsMarkdown?: { label?: string };
+  /**
    * The built-in "Copy Image URL" action, shown when the selection contains
    * images. `label` is used for a single image; `pluralLabels` provides the
    * forms for multiple images.

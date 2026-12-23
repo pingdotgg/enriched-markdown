@@ -216,6 +216,8 @@ fun parseSelectionMenuConfig(value: ReadableMap?): SelectionMenuConfig {
     copyImageUrl = value.getBoolean("copyImageUrl"),
     copyLabel = value.getString("copyLabel") ?: "",
     copyAsMarkdownLabel = value.getString("copyAsMarkdownLabel") ?: "",
+    copyTableLabel = value.getString("copyTableLabel") ?: "",
+    copyTableAsMarkdownLabel = value.getString("copyTableAsMarkdownLabel") ?: "",
     copyImageUrlLabel = value.getString("copyImageUrlLabel") ?: "",
     copyImageUrlsLabel = value.getString("copyImageUrlsLabel") ?: "",
     copyImageUrlPluralTemplates = parseStringList(value.getArray("copyImageUrlPluralTemplates")),

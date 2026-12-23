@@ -132,6 +132,7 @@ Notes:
   - Templates are precomputed for counts **0 to 100**; above that, `other` is used.
   - If `Intl.PluralRules` is missing or throws, `pluralLabels` is ignored entirely and the singular `label` is used.
 - Labels apply to the main selection menu and the table, math, and code-block copy menus on both iOS and Android. With `flavor="github"`, the code-block header's copy button reuses the copy label for assistive technologies.
+- On Android, a long press on a table cell selects text in it. That menu also has **Copy table** and **Copy table as Markdown**, labeled by `copyTable` and `copyTableAsMarkdown`.
 - OS-provided actions (Look Up, Translate) and the system Cut / Paste / Select All items are localized by the platform and are not affected.
 
 </Tab>
