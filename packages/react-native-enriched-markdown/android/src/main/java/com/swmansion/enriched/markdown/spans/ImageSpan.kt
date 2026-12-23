@@ -72,6 +72,11 @@ class ImageSpan(
     }
   private val placeholderBoxHeight: Int = boxHeight
 
+  // An image that opens a line is laid out as a block, unless it turns out to be an SVG badge: then it is
+  // drawn in the line. `isInline` stays what the text was rendered with.
+  private var isLineBadge = false
+  private val drawsInline: Boolean get() = isInline || isLineBadge
+
   private val requestUrl: String = sourceOverride?.uri ?: imageUrl
   private val requestHeaders: Map<String, String> =
     if (sourceOverride == null) {
@@ -111,20 +116,26 @@ class ImageSpan(
 
   // An inline image keeps its aspect ratio at the inline height, shrinking both sides to fit a
   // narrower line. Square until its size is known.
+  private val inlineHeight: Int by lazy { styleConfig.inlineImageStyle.size.toInt() }
   private var inlineWidth: Int = height
 
   private fun fitInlineBox() {
     val (intrinsicWidth, intrinsicHeight) = intrinsicImageSize()
     val width =
       if (intrinsicWidth > 0 && intrinsicHeight > 0) {
-        (height.toFloat() * intrinsicWidth / intrinsicHeight).roundToInt().coerceAtLeast(1)
+        (inlineHeight.toFloat() * intrinsicWidth / intrinsicHeight).roundToInt().coerceAtLeast(1)
       } else {
-        height
+        inlineHeight
       }
     // An inline image's cachedWidth is its line's width after leading margins.
     val shrinks = intrinsicWidth > 0 && cachedWidth in 1 until width
     inlineWidth = if (shrinks) cachedWidth else width
-    boxHeight = if (shrinks) (height.toFloat() * cachedWidth / width).roundToInt().coerceAtLeast(1) else height
+    boxHeight = if (shrinks) (inlineHeight.toFloat() * cachedWidth / width).roundToInt().coerceAtLeast(1) else inlineHeight
+  }
+
+  private fun detectLineBadge(bitmap: Bitmap?) {
+    if (isInline || isLineBadge || bitmap == null) return
+    isLineBadge = ImageDownloader.isBadge(bitmap, context.resources.displayMetrics.density)
   }
 
   private fun intrinsicImageSize(): Pair<Int, Int> {
@@ -157,7 +168,8 @@ class ImageSpan(
   ): Boolean {
     if (widthPx <= 0) return false
     val available = availableWidthIn(text, widthPx)
-    if (isInline) {
+    if (!isInline && sourceDrawable == null) detectLineBadge(ImageCache.getOriginal(requestKey))
+    if (drawsInline) {
       val previousSize = currentSize()
       cachedWidth = available
       if (!loadFailed) {
@@ -209,12 +221,13 @@ class ImageSpan(
     ImageCache.clearFailed(requestKey)
     loadFailed = false
     sourceDrawable = bitmap.toDrawable(context.resources)
+    detectLineBadge(bitmap)
     wrapAndAssignDrawable(previousSize)
   }
 
   private fun wrapAndAssignDrawable(placeholderSize: Pair<Int, Int>) {
     val targetWidth =
-      if (isInline) {
+      if (drawsInline) {
         fitInlineBox()
         inlineWidth
       } else {
@@ -235,7 +248,7 @@ class ImageSpan(
       viewRef?.get()?.let { notifyBoxHeightMayHaveChanged(it) }
     } else {
       // An inline image taking its loaded width, or a failure chip's, can re-wrap its line.
-      requestReflow(inlineSizeChanged = isInline)
+      requestReflow(inlineSizeChanged = drawsInline)
     }
   }
 
@@ -243,7 +256,7 @@ class ImageSpan(
 
   private fun assignLoadedDrawable(targetWidth: Int) {
     val base = sourceDrawable ?: return
-    if (!isInline) boxHeight = resolveBoxHeight(targetWidth)
+    if (!drawsInline) boxHeight = resolveBoxHeight(targetWidth)
 
     val cachedBitmap = ImageCache.getProcessed(requestKey, targetWidth, boxHeight, borderRadiusPx, resizeMode)
 
@@ -259,7 +272,7 @@ class ImageSpan(
           targetWidth = targetWidth,
           targetHeight = boxHeight,
           borderRadius = borderRadiusPx,
-          isBlockImage = !isInline,
+          isBlockImage = !drawsInline,
           resizeMode = resizeMode,
           legacySizing = legacySizing,
           cacheKey = CacheKey(requestKey, targetWidth, boxHeight, borderRadiusPx, resizeMode),
@@ -338,13 +351,14 @@ class ImageSpan(
         // onMeasure may have fitted the box without a new width to report here, and the
         // component may have measured before the image was cached. A box still at its
         // placeholder height can't have left the component stale, and a load notifies anyway.
-        if (!boxHeightReported && boxHeight != placeholderBoxHeight) notifyBoxHeightMayHaveChanged(view)
+        if (!boxHeightReported && boxHeight != placeholderBoxHeight) notifyBoxHeightMayHaveChanged(view, isLineBadge)
       }
     }
   }
 
   private fun updateWidthAndRecreate(newWidth: Int) {
-    if (newWidth <= 0 || cachedWidth == newWidth) return
+    // A badge is fitted to its line when the text is measured.
+    if (isLineBadge || newWidth <= 0 || cachedWidth == newWidth) return
     cachedWidth = newWidth
     if (sourceDrawable != null) {
       assignLoadedDrawable(newWidth)
@@ -386,7 +400,7 @@ class ImageSpan(
     }
     val drawable = loadedDrawable ?: transparentDrawable
     if (drawable !is ScaledImageDrawable) {
-      val drawableWidth = if (isInline) inlineWidth else cachedWidth.takeIf { it > 0 } ?: drawable.intrinsicWidth
+      val drawableWidth = if (drawsInline) inlineWidth else cachedWidth.takeIf { it > 0 } ?: drawable.intrinsicWidth
       drawable.setBounds(0, 0, drawableWidth.coerceAtLeast(0), boxHeight.coerceAtLeast(0))
     }
     return drawable
@@ -399,7 +413,7 @@ class ImageSpan(
     end: Int,
     fm: Paint.FontMetricsInt?,
   ): Int {
-    if (isInline && fm != null) {
+    if (drawsInline && fm != null) {
       // The line grows to fit a tall image, as iOS grows it for an attachment.
       paint.getFontMetricsInt(fm)
       val imageTop = inlineImageTop(paint)
@@ -425,7 +439,7 @@ class ImageSpan(
     lineHeight: Int,
     fm: Paint.FontMetricsInt?,
   ) {
-    if (fm == null || isInline) return
+    if (fm == null || drawsInline) return
     // Text after the image shares its paragraph, so this runs for those lines too. When a
     // text run continues past the line break, StaticLayout starts the next line from this
     // line's metrics, so the height added for the image has to come off again there. A
@@ -461,7 +475,7 @@ class ImageSpan(
     if (visibility <= 0f) return
     val drawable = getDrawable()
     canvas.withSave {
-      if (isInline) {
+      if (drawsInline) {
         translate(x, y + inlineImageTop(paint))
       } else {
         translate(x, top.toFloat())

@@ -9,6 +9,8 @@
 #define CACHE_KEY_PROCESSED(url, w, h, r, m) [NSString stringWithFormat:@"%@_w%.1f_h%.1f_r%.1f_m%@", url, w, h, r, m]
 
 static NSString *const kInlineDrawingMode = @"contain";
+// Taller than any Shields style (28) and shorter than a picture worth a line of its own.
+static const CGFloat kMaxBadgeHeight = 32;
 
 static NSCache<NSString *, RCTUIImage *> *_originalImageCache;
 static NSCache<NSString *, RCTUIImage *> *_processedImageCache;
@@ -35,6 +37,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 @property (nonatomic, copy) NSString *cacheKey;
 @property (nonatomic, assign) BOOL isInline;
 @property (nonatomic, assign) CGFloat cachedHeight;
+@property (nonatomic, assign) CGFloat inlineHeight;
 @property (nonatomic, assign) CGFloat cachedMaxHeight;
 @property (nonatomic, assign) CGFloat cachedAspectRatio;
 @property (nonatomic, copy) NSString *cachedResizeMode;
@@ -44,6 +47,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 @property (nonatomic, strong) RCTUIImage *originalImage;
 /// The loaded image's size, known as soon as it arrives on any thread; inline layout reads this.
 @property (atomic, assign) CGSize intrinsicImageSize;
+@property (atomic, assign) BOOL isSvg;
 /// Width of the line an inline image was last laid out on (0 until then).
 @property (nonatomic, assign) CGFloat inlineLineWidth;
 /// Layout or measurement was given the square of an inline image whose size was not known yet.
@@ -130,6 +134,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
     _isInline = isInline;
 
     _cachedHeight = isInline ? [config scaledInlineImageSize] : [config imageHeight];
+    _inlineHeight = [config scaledInlineImageSize];
     _cachedMaxHeight = [config imageMaxHeight];
     _cachedAspectRatio = [config imageAspectRatio];
     _cachedResizeMode = [config imageResizeMode];
@@ -170,11 +175,24 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   return self.cachedHeight;
 }
 
+// An image that opens a line is laid out as a block, unless it turns out to be an SVG badge: then it is
+// drawn in the line. `isInline` stays what the text was rendered with.
+- (BOOL)isLineBadge
+{
+  CGFloat height = self.intrinsicImageSize.height;
+  return !self.isInline && self.isSvg && height > 0 && height <= kMaxBadgeHeight;
+}
+
+- (BOOL)drawsInline
+{
+  return self.isInline || [self isLineBadge];
+}
+
 // The inline box keeps the image's aspect ratio at the inline height, shrinking both sides to
 // fit a narrower line. Square until the image's size is known.
 - (CGSize)inlineSizeForLineWidth:(CGFloat)lineWidth
 {
-  CGFloat height = self.cachedHeight;
+  CGFloat height = self.inlineHeight;
   CGSize source = self.intrinsicImageSize;
   if (source.width <= 0 || source.height <= 0)
     return CGSizeMake(height, height);
@@ -231,7 +249,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   CGFloat width = self.isInline ? height : (available > 0 ? available : height);
   if (self.isInline && self.loadFailed) {
     width = [self.failurePlaceholder chipWidthForHeight:height maxWidth:available];
-  } else if (self.isInline) {
+  } else if ([self drawsInline]) {
     self.inlineLineWidth = available;
     if (self.intrinsicImageSize.width <= 0)
       self.measuredAsSquare = YES;
@@ -240,7 +258,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
     height = size.height;
   }
 
-  if (!self.isInline) {
+  if (![self drawsInline]) {
     height = [self resolvedBoxHeightForWidth:width];
     return CGRectMake(0, 0, width, height);
   }
@@ -252,7 +270,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
     verticalOffset = (lineFragment.size.height - height) / 2.0;
   }
 
-  return CGRectMake(0, verticalOffset, width, height);
+  return CGRectMake(0, verticalOffset + self.lineBaselineOffset, width, height);
 }
 
 - (RCTUIImage *)imageForBounds:(CGRect)imageBounds
@@ -297,8 +315,10 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 {
   // The downloader completes synchronously on cache hits, which can happen on the render queue,
   // where the text is measured before main runs: record the size now, adopt the image on main.
-  if (image)
+  if (image) {
+    self.isSvg = ENRMImageIsSvg(image);
     self.intrinsicImageSize = image.size;
+  }
   if (!NSThread.isMainThread) {
     dispatch_async(dispatch_get_main_queue(), ^{ [self handleLoadedImage:image]; });
     return;
@@ -323,7 +343,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   // not for the placeholder's: that would scale every image twice. Draw it again, and lay it out again
   // when its box takes the image's height.
   if (!self.isInline) {
-    [self refreshDisplay];
+    [self refreshDisplayAfterInlineSizeChange:[self isLineBadge]];
     return;
   }
 
@@ -343,10 +363,10 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   if (targetWidth <= 0)
     return;
 
-  CGFloat boxHeight =
-      self.isInline ? [self inlineSizeForLineWidth:targetWidth].height : [self resolvedBoxHeightForWidth:targetWidth];
+  CGFloat boxHeight = [self drawsInline] ? [self inlineSizeForLineWidth:targetWidth].height
+                                         : [self resolvedBoxHeightForWidth:targetWidth];
 
-  NSString *drawingMode = self.isInline ? @"inline" : self.cachedResizeMode;
+  NSString *drawingMode = [self drawsInline] ? @"inline" : self.cachedResizeMode;
   NSString *processedKey =
       CACHE_KEY_PROCESSED(self.cacheKey, targetWidth, boxHeight, self.cachedBorderRadius, drawingMode);
 
@@ -383,7 +403,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
 
     dispatch_async(dispatch_get_main_queue(), ^{
       strongSelf.loadedImage = processedImage;
-      if (strongSelf.isInline) {
+      if ([strongSelf drawsInline]) {
         strongSelf.bounds = CGRectMake(0, 0, targetWidth, boxHeight);
       }
       [strongSelf refreshDisplay];
@@ -406,7 +426,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   BOOL legacy = [self isLegacyBlockSizing];
 
   CGRect drawingRect;
-  if (self.isInline) {
+  if ([self drawsInline]) {
     drawingRect = [self drawingRectForResizeMode:kInlineDrawingMode source:source box:box];
   } else if (legacy) {
     CGFloat drawingHeight = sourceHeight * (targetWidth / sourceWidth);
@@ -420,7 +440,7 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   return [renderer imageWithActions:^(RCTUIGraphicsImageRendererContext *context) {
     if (radius > 0) {
       CGRect clipRect = CGRectIntersection(CGRectMake(0, 0, targetWidth, targetHeight), drawingRect);
-      if (self.isInline) {
+      if ([self drawsInline]) {
         CGFloat cornerRadius = MIN(radius, MIN(clipRect.size.width, clipRect.size.height) / 2.0);
         CGPathRef path = CGPathCreateWithRoundedRect(clipRect, cornerRadius, cornerRadius, NULL);
         CGContextAddPath(context.CGContext, path);
@@ -535,11 +555,11 @@ static NSCache<NSString *, NSNumber *> *_failedImageKeys;
   dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf refreshDisplayAfterInlineSizeChange:YES]; });
 }
 
-// Only maxHeight/aspectRatio boxes can change height after load; a fixed
+// Only badges and maxHeight/aspectRatio boxes can change height after load; a fixed
 // height box (legacy or explicit resizeMode) never lays out again.
 - (BOOL)boxTakesImageHeight
 {
-  return self.cachedMaxHeight > 0 || self.cachedAspectRatio > 0;
+  return self.cachedMaxHeight > 0 || self.cachedAspectRatio > 0 || [self isLineBadge];
 }
 
 - (void)postImageLayoutResolved:(ENRMPlatformTextView *)textView
@@ -592,7 +612,7 @@ void ENRMImageAttachmentsAdoptTextFonts(NSAttributedString *text)
                    inRange:NSMakeRange(0, text.length)
                    options:0
                 usingBlock:^(id value, NSRange range, __unused BOOL *stop) {
-                  if (![value isKindOfClass:[ENRMImageAttachment class]] || !((ENRMImageAttachment *)value).isInline) {
+                  if (![value isKindOfClass:[ENRMImageAttachment class]]) {
                     return;
                   }
                   UIFont *font = [text attribute:NSFontAttributeName atIndex:range.location effectiveRange:NULL];

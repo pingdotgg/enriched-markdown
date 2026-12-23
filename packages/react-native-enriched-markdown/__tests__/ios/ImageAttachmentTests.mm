@@ -93,21 +93,6 @@ static StyleConfig *ENRMImageTestConfig(void)
   return config;
 }
 
-static ENRMImageAttachment *ENRMFirstImageAttachment(NSAttributedString *text)
-{
-  __block ENRMImageAttachment *found = nil;
-  [text enumerateAttribute:NSAttachmentAttributeName
-                   inRange:NSMakeRange(0, text.length)
-                   options:0
-                usingBlock:^(id value, NSRange range, BOOL *stop) {
-                  if ([value isKindOfClass:[ENRMImageAttachment class]]) {
-                    found = value;
-                    *stop = YES;
-                  }
-                }];
-  return found;
-}
-
 @interface ENRMImageTestTextView : UITextView <ENRMImageLayoutObserver>
 @property (nonatomic, strong) XCTestExpectation *layoutResolved;
 @end
@@ -125,48 +110,31 @@ static ENRMImageAttachment *ENRMFirstImageAttachment(NSAttributedString *text)
 
 @implementation ENRMImageAttachmentTests
 
-// pingdotgg/t3code#32724: a README badge row starts with an image, which nothing
-// precedes, so it was laid out as a block image.
-- (void)testImagesInABadgeRowAreInline
+// pingdotgg/t3code#32724: a badge that opens a line was stretched over the whole line. A
+// screenshot there keeps the line to itself.
+- (void)testOnlyABadgeThatOpensALineIsDrawnInTheLine
 {
-  MarkdownASTNode *image = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeImage];
-  image.attributes[@"url"] = @"test://linked-badge";
-  MarkdownASTNode *link = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLink];
-  link.attributes[@"url"] = @"https://example.com";
-  [link addChild:image];
-  MarkdownASTNode *space = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
-  space.content = @" ";
-  MarkdownASTNode *row = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
-  [row addChild:link];
-  [row addChild:space];
-  [row addChild:link];
-  AttributedRenderer *renderer = [[AttributedRenderer alloc] initWithConfig:ENRMImageTestConfig()];
-  NSAttributedString *rowText = [renderer renderNodes:@[ row ] context:[[RenderContext alloc] init] block:nil];
-  XCTAssertTrue(ENRMFirstImageAttachment(rowText).isInline);
+  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
+  format.scale = 1;
+  UIImage *screenshot = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 600) format:format]
+      imageWithActions:^(UIGraphicsImageRendererContext *context){}];
+  [[ENRMImageAttachment originalImageCache] setObject:screenshot forKey:@"https://example.com/shot.png"];
+  NSString *svg = @"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"20\"/>";
+  RCTUIImage *badge = ENRMDecodeImageData([svg dataUsingEncoding:NSUTF8StringEncoding]);
+  [[ENRMImageAttachment originalImageCache] setObject:badge forKey:@"https://example.com/badge"];
 
-  MarkdownASTNode *mixed = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
-  [mixed addChild:image];
-  [mixed addChild:space];
-  [mixed addChild:link];
-  NSAttributedString *mixedText = [renderer renderNodes:@[ mixed ] context:[[RenderContext alloc] init] block:nil];
-  XCTAssertTrue(ENRMFirstImageAttachment(mixedText).isInline);
-
-  MarkdownASTNode *caption = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
-  caption.content = @" Watch the intro";
-  MarkdownASTNode *captioned = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
-  [captioned addChild:link];
-  [captioned addChild:caption];
-  NSAttributedString *captionedText = [renderer renderNodes:@[ captioned ]
-                                                    context:[[RenderContext alloc] init]
-                                                      block:nil];
-  XCTAssertFalse(ENRMFirstImageAttachment(captionedText).isInline);
-
-  MarkdownASTNode *standalone = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
-  [standalone addChild:link];
-  NSAttributedString *standaloneText = [renderer renderNodes:@[ standalone ]
-                                                     context:[[RenderContext alloc] init]
-                                                       block:nil];
-  XCTAssertFalse(ENRMFirstImageAttachment(standaloneText).isInline);
+  CGSize (^boxOf)(NSString *) = ^(NSString *url) {
+    ENRMImageAttachment *attachment = [ENRMImageAttachment attachmentForURL:url
+                                                                     config:ENRMImageTestConfig()
+                                                                   isInline:NO];
+    return [attachment attachmentBoundsForTextContainer:nil
+                                   proposedLineFragment:CGRectMake(0, 0, 320, 20)
+                                          glyphPosition:CGPointZero
+                                         characterIndex:0]
+        .size;
+  };
+  XCTAssertTrue(CGSizeEqualToSize(boxOf(@"https://example.com/badge"), CGSizeMake(100, 20)));
+  XCTAssertTrue(CGSizeEqualToSize(boxOf(@"https://example.com/shot.png"), CGSizeMake(320, 200)));
 }
 
 // Badges are SVG served without an extension; the type comes from the bytes. The image

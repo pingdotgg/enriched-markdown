@@ -29,6 +29,7 @@ object ImageDownloader {
   private const val TAG = "ImageDownloader"
   private const val MAX_SVG_SIDE = 4096f
   private const val EMBEDDED_SVG_SIDE = 64
+  private const val MAX_BADGE_HEIGHT = 32
   private const val EMBEDDED_SVG = "data:image/svg+xml;base64,"
   private val EMBEDDED_SVG_REGEX = Regex(Regex.escape(EMBEDDED_SVG) + "([A-Za-z0-9+/=]++)")
   private const val DISK_CACHE_SIZE = 100L * 1024 * 1024
@@ -245,8 +246,16 @@ object ImageDownloader {
     val scale = scaleFor(width, height)
     val bitmap = createBitmap(ceil(width * scale).toInt().coerceAtLeast(1), ceil(height * scale).toInt().coerceAtLeast(1))
     svg.renderToCanvas(Canvas(bitmap), RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()))
+    // Tells an SVG, drawn at the screen density, from a raster image (see isBadge).
+    bitmap.density = Bitmap.DENSITY_NONE
     return bitmap
   }
+
+  /** Whether an image is an SVG no taller than a badge at its own size, so it reads as part of its line. */
+  fun isBadge(
+    bitmap: Bitmap,
+    density: Float,
+  ): Boolean = bitmap.density == Bitmap.DENSITY_NONE && bitmap.height <= MAX_BADGE_HEIGHT * density
 
   fun decodeBytesDownsampled(
     context: Context,

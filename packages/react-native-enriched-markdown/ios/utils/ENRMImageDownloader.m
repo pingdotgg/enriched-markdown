@@ -4,6 +4,9 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <SDWebImageSVGCoder/SDImageSVGCoder.h>
 #include <TargetConditionals.h>
+#import <objc/runtime.h>
+
+static const void *kSvgImageKey = &kSvgImageKey;
 
 static const NSUInteger kDiskCacheMemoryCapacity = 10 * 1024 * 1024;
 static const NSUInteger kDiskCacheDiskCapacity = 100 * 1024 * 1024;
@@ -122,7 +125,15 @@ RCTUIImage *ENRMDecodeImageData(NSData *data)
     return image;
   SDImageSVGCoder *svg = SDImageSVGCoder.sharedCoder;
   // A vector image: it draws sharp at whatever size the attachment scales it to.
-  return [svg canDecodeFromData:data] ? [svg decodedImageWithData:ENRMSvgDataForCoreSVG(data) options:nil] : nil;
+  image = [svg canDecodeFromData:data] ? [svg decodedImageWithData:ENRMSvgDataForCoreSVG(data) options:nil] : nil;
+  if (image)
+    objc_setAssociatedObject(image, kSvgImageKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return image;
+}
+
+BOOL ENRMImageIsSvg(RCTUIImage *image)
+{
+  return objc_getAssociatedObject(image, kSvgImageKey) != nil;
 }
 
 NSUInteger ENRMDecodedImageCost(RCTUIImage *image, NSData *data)

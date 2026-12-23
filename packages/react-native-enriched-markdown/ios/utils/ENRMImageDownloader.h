@@ -12,6 +12,9 @@ typedef void (^ENRMImageDownloadCompletion)(RCTUIImage *_Nullable image);
 /// from URLs without an extension.
 FOUNDATION_EXPORT RCTUIImage *_Nullable ENRMDecodeImageData(NSData *_Nullable data);
 
+/// Whether an image was decoded from SVG by ENRMDecodeImageData.
+FOUNDATION_EXPORT BOOL ENRMImageIsSvg(RCTUIImage *image);
+
 /// Cache cost of an image decoded from data: its pixels, or the data for a vector image.
 FOUNDATION_EXPORT NSUInteger ENRMDecodedImageCost(RCTUIImage *image, NSData *data);
 

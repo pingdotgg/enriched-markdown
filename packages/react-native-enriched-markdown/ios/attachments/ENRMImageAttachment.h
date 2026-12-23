@@ -38,6 +38,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) NSString *requestURL;
 @property (nonatomic, readonly) BOOL isInline;
 @property (nonatomic, strong, nullable) UIFont *textFont;
+/// The baseline offset the text around a block image got and the image did not; a badge needs it.
+@property (nonatomic, assign) CGFloat lineBaselineOffset;
 
 /**
  * Invoked on the main thread whenever the image finishes loading/processing, or fails to load.

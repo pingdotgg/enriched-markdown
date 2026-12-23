@@ -8,28 +8,6 @@
 static const unichar kLineBreak = '\n';
 static const unichar kZeroWidthSpace = 0x200B;
 
-/// Two or more images, linked or not, with only breaks and spaces between: a badge row.
-static BOOL ENRMIsImageRow(MarkdownASTNode *_Nullable paragraph)
-{
-  NSUInteger images = 0;
-  for (MarkdownASTNode *child in paragraph.children) {
-    if (child.type == MarkdownNodeTypeImage) {
-      images++;
-    } else if (child.type == MarkdownNodeTypeLink && child.children.count > 0) {
-      for (MarkdownASTNode *linked in child.children) {
-        if (linked.type != MarkdownNodeTypeImage)
-          return NO;
-      }
-      images += child.children.count;
-    } else if (child.type != MarkdownNodeTypeLineBreak && child.type != MarkdownNodeTypeSoftBreak &&
-               !(child.type == MarkdownNodeTypeText &&
-                 [child.content stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length == 0)) {
-      return NO;
-    }
-  }
-  return images >= 2;
-}
-
 @implementation ENRMImageRenderer
 
 - (void)renderNodeContent:(MarkdownASTNode *)node
@@ -41,7 +19,7 @@ static BOOL ENRMIsImageRow(MarkdownASTNode *_Nullable paragraph)
     return;
   }
 
-  BOOL isInline = [self isInlineImageInOutput:output] || ENRMIsImageRow(context.currentParagraph);
+  BOOL isInline = [self isInlineImageInOutput:output];
   // Stamped by the parser only while image sources are overridden (BlockSlots.hpp).
   NSString *occurrenceId = node.attributes[@"imageOccurrenceId"];
   ENRMImageSourceOverride *source = occurrenceId ? _config.imageSourceOverrides[occurrenceId] : nil;
@@ -55,9 +33,7 @@ static BOOL ENRMIsImageRow(MarkdownASTNode *_Nullable paragraph)
 
   NSUInteger startIndex = output.length;
 
-  if (isInline) {
-    attachment.textFont = [context getTextAttributes][NSFontAttributeName];
-  }
+  attachment.textFont = [context getTextAttributes][NSFontAttributeName];
 
   NSAttributedString *imageString = [NSAttributedString attributedStringWithAttachment:attachment];
   [output appendAttributedString:imageString];

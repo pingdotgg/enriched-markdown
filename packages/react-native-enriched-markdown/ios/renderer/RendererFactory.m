@@ -142,9 +142,6 @@
                         into:(NSMutableAttributedString *)output
                      context:(RenderContext *)context
 {
-  MarkdownASTNode *enclosingParagraph = context.currentParagraph;
-  if (node.type == MarkdownNodeTypeParagraph)
-    context.currentParagraph = node;
   for (MarkdownASTNode *child in node.children) {
     if (child.type == MarkdownNodeTypeLineBreak) {
       NSAttributedString *lineBreak = [[NSAttributedString alloc] initWithString:@"\u2028"
@@ -165,7 +162,6 @@
       [self renderChildrenOfNode:child into:output context:context];
     }
   }
-  context.currentParagraph = enclosingParagraph;
 }
 
 @end

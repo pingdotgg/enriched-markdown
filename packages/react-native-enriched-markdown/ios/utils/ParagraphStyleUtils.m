@@ -453,6 +453,7 @@ void applyBaselineOffset(NSMutableAttributedString *output, NSRange range)
                                     usingBlock:^(id attachment, NSRange attachmentRange, BOOL *innerStop) {
                                       if ([attachment isKindOfClass:[ENRMImageAttachment class]] &&
                                           !((ENRMImageAttachment *)attachment).isInline) {
+                                        ((ENRMImageAttachment *)attachment).lineBaselineOffset = baseLineOffset;
                                         return;
                                       }
                                       [output addAttribute:NSBaselineOffsetAttributeName

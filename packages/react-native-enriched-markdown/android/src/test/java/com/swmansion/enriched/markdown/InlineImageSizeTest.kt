@@ -19,7 +19,6 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import com.swmansion.enriched.markdown.utils.text.ImageCache
 import com.swmansion.enriched.markdown.utils.text.ImageDownloader
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,23 +32,32 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [30])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class InlineImageSizeTest {
-  // Issue pingdotgg/t3code#32724: a README badge row starts with a linked image, which
-  // nothing precedes, so it was laid out as a block image.
+  // Issue pingdotgg/t3code#32724: a badge that opens a line was stretched over the whole line.
   @Test
-  fun imagesInABadgeRowAreInline() {
-    val image = MarkdownASTNode(NodeType.Image, attributes = mapOf("url" to "test://linked-badge"))
+  fun badgeThatOpensALineIsDrawnInTheLine() {
+    val image = MarkdownASTNode(NodeType.Image, attributes = mapOf("url" to SVG_100_BY_20))
     val link = MarkdownASTNode(NodeType.Link, attributes = mapOf("url" to "https://example.com"), children = listOf(image))
-    val row = render(styleConfig(), paragraph(link, text(" "), link, MarkdownASTNode(NodeType.SoftBreak), link))
-    assertTrue(row.getSpans(0, row.length, ImageSpan::class.java).all { it.isInline })
+    for (paragraph in listOf(paragraph(link), paragraph(link, text(" "), link), paragraph(image, text(" is the status")))) {
+      val view = view(render(styleConfig(), paragraph))
+      layOut(view)
+      val badge = (view.text as Spanned).getSpans(0, 1, ImageSpan::class.java).single()
+      assertEquals(100, badge.getSize(Paint(), "\uFFFC", 0, 1, null))
+      assertEquals(20, badge.drawable.bounds.height())
+      assertTrue(imageLineHeight(view) < 40)
+    }
+  }
 
-    val mixed = render(styleConfig(), paragraph(image, text(" "), link, text(" "), image))
-    assertTrue(mixed.getSpans(0, mixed.length, ImageSpan::class.java).all { it.isInline })
-
-    val captioned = render(styleConfig(), paragraph(link, text(" Watch the intro")))
-    assertFalse(captioned.getSpans(0, captioned.length, ImageSpan::class.java).single().isInline)
-
-    val standalone = render(styleConfig(), paragraph(link))
-    assertFalse(standalone.getSpans(0, standalone.length, ImageSpan::class.java).single().isInline)
+  @Test
+  fun screenshotsThatOpenTheirLinesStayBlocks() {
+    ImageCache.putOriginal(ImageCache.requestKey(SHOT_URL, emptyMap()), Bitmap.createBitmap(300, 600, Bitmap.Config.ARGB_8888))
+    val image = MarkdownASTNode(NodeType.Image, attributes = mapOf("url" to SHOT_URL))
+    val link = MarkdownASTNode(NodeType.Link, attributes = mapOf("url" to "https://example.com"), children = listOf(image))
+    val view = view(render(styleConfig(), paragraph(link, MarkdownASTNode(NodeType.LineBreak), link)))
+    layOut(view)
+    val spans = (view.text as Spanned).let { it.getSpans(0, it.length, ImageSpan::class.java) }
+    assertEquals(2, spans.size)
+    spans.forEach { assertEquals(WIDTH, it.getSize(Paint(), "\uFFFC", 0, 1, null)) }
+    assertTrue(imageLineHeight(view) >= styleConfig().imageStyle.height.toInt())
   }
 
   // Badges are SVG served without an extension; the type comes from the bytes.
@@ -117,6 +125,14 @@ class InlineImageSizeTest {
     assertTrue(view.layout.getLineWidth(0) <= NARROW_WIDTH)
   }
 
+  private fun view(content: CharSequence): EnrichedMarkdownInternalText =
+    EnrichedMarkdownInternalText(RuntimeEnvironment.getApplication()).apply {
+      layoutParams = ViewGroup.LayoutParams(WIDTH, ViewGroup.LayoutParams.WRAP_CONTENT)
+      applyStyledText(SpannableStringBuilder(content))
+    }
+
+  private fun imageLineHeight(view: TextView): Int = view.layout.getLineBottom(0) - view.layout.getLineTop(0)
+
   private fun layOut(
     view: TextView,
     width: Int = WIDTH,
@@ -142,6 +158,7 @@ class InlineImageSizeTest {
 
   private companion object {
     const val WIDTH = 400
+    const val SHOT_URL = "test://screenshot"
     const val WIDE_URL = "test://wide-inline"
     const val NARROW_WIDTH = 200
 

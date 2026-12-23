@@ -313,7 +313,6 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
   [self clearBlockStyle];
 
   _blockquoteDepth = 0;
-  _currentParagraph = nil;
   _listDepth = 0;
   _listType = ListTypeUnordered;
   _listItemNumber = 0;
