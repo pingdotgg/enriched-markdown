@@ -6,6 +6,8 @@ import android.text.Spanned
 import android.text.style.LineHeightSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.BlockquoteSpan
+import com.swmansion.enriched.markdown.spans.CodeBlockSpan
+import com.swmansion.enriched.markdown.spans.MarginBottomSpan
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_LINE_HEIGHT_PRIORITY
@@ -44,6 +46,7 @@ class BlockquoteRenderer(
     }
 
     if (builder.length == start) return
+    if (depth == 0) trimLastBlockMargin(builder, start)
     var end = builder.length
     val padding = style.padding.toInt()
 
@@ -94,6 +97,27 @@ class BlockquoteRenderer(
       applyMarginTop(builder, start, style.marginTop)
       applyMarginBottom(builder, style.marginBottom)
     }
+  }
+
+  /**
+   * Drops the bottom margin of a quote's last block, so the bar ends at its text and the
+   * quote's own margin is the whole gap below it.
+   */
+  private fun trimLastBlockMargin(
+    builder: SpannableStringBuilder,
+    start: Int,
+  ) {
+    while (
+      builder.length > start + 1 &&
+      builder.endsWith("\n\n") &&
+      builder.getSpans(builder.length - 1, builder.length, CodeBlockSpan::class.java).isEmpty()
+    ) {
+      builder.delete(builder.length - 1, builder.length)
+    }
+    builder
+      .getSpans(builder.length - 1, builder.length, MarginBottomSpan::class.java)
+      .filter { builder.getSpanEnd(it) == builder.length }
+      .forEach(builder::removeSpan)
   }
 
   /**

@@ -1,3 +1,7 @@
+#import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/parser/MarkdownASTNode.h"
+#import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMTextRenderer.h"
 #import "ListItemRenderer.h"
 #import "MarkdownExtractor.h"
 #import <XCTest/XCTest.h>
@@ -47,6 +51,24 @@
   [text addAttribute:NSFontAttributeName value:[UIFont italicSystemFontOfSize:16] range:NSMakeRange(1, 1)];
 
   XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), @"**a***b*");
+}
+
+- (void)testBlocksInAQuoteStaySeparateAndQuoted
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteMarginBottom:20];
+  for (NSString *quote in @[
+         @"> one\n>\n> two", @"> one\n>\n> > nested\n>\n> two", @"> > one\n> >\n> > two",
+         @"> one\n>\n> - a\n> - b\n>\n> two", @"> one\n\n> two"
+       ]) {
+    NSString *markdown = [NSString stringWithFormat:@"before\n\n%@\n\nafter", quote];
+    MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
+                                                                      flags:[ENRMMd4cFlags defaultFlags]
+                                                                      isGFM:YES];
+    NSAttributedString *text =
+        ENRMRenderASTNodes(ast.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0).attributedText;
+    XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), markdown);
+  }
 }
 
 @end

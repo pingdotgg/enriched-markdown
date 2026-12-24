@@ -298,7 +298,9 @@ static void ENRMShow(EnrichedMarkdownInternalText *view, ENRMRenderedSegment *se
 // A task added before cached segments renumbers the tasks after it, in texts and quotes.
 - (void)testAnEarlierTaskRenumbersTheCachedSegmentsAfterIt
 {
-  NSString *rest = @"| t |\n|---|\n| 1 |\n\nno tasks\n\n> - [ ] b\n\n```\ncode\n```\n\n- [ ] c\n";
+  NSString *rest =
+      @"| t |\n|---|\n| 1 |\n\nno tasks\n\n"
+      @"> - [ ] b\n>\n> ```\n> code\n> ```\n\n```\ncode\n```\n\n- [ ] c\n";
   ENRMTextRenderCache *cache = [[ENRMTextRenderCache alloc] init];
   [self render:[@"- [ ] a\n\n" stringByAppendingString:rest] cache:cache];
   NSString *markdown = [@"- [ ] a\n- [ ] new\n\n" stringByAppendingString:rest];

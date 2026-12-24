@@ -61,7 +61,32 @@ static NSInteger ENRMCountTaskItems(MarkdownASTNode *node)
   return count;
 }
 
-static NSArray *ENRMSplitASTIntoSegments(MarkdownASTNode *root)
+// Whether a quote can render inside the text around it, which lets a selection run through it.
+// Blocks that need a view of their own keep the quote in a container view.
+static BOOL ENRMFitsInText(MarkdownASTNode *node)
+{
+  for (MarkdownASTNode *child in node.children) {
+    if ([child.attributes[@"blockSlotId"] length] > 0) {
+      return NO;
+    }
+    switch (child.type) {
+      case MarkdownNodeTypeTable:
+      case MarkdownNodeTypeCodeBlock:
+      case MarkdownNodeTypeLatexMathDisplay:
+      case MarkdownNodeTypeVideo:
+      case MarkdownNodeTypeAdmonition:
+        return NO;
+      default:
+        if (!ENRMFitsInText(child)) {
+          return NO;
+        }
+    }
+  }
+  return YES;
+}
+
+// A quote's own content keeps its nested quotes in views: the container draws only its own bar.
+static NSArray *ENRMSplitASTIntoSegments(MarkdownASTNode *root, BOOL blockquoteContent)
 {
   NSMutableArray *segments = [NSMutableArray array];
   NSMutableArray *currentTextNodes = [NSMutableArray array];
@@ -109,7 +134,8 @@ static NSArray *ENRMSplitASTIntoSegments(MarkdownASTNode *root)
         [currentTextNodes removeAllObjects];
       }
       [segments addObject:[ENRMCodeBlockSegment segmentWithCodeBlockNode:child]];
-    } else if (child.type == MarkdownNodeTypeBlockquote || child.type == MarkdownNodeTypeAdmonition) {
+    } else if (child.type == MarkdownNodeTypeAdmonition ||
+               (child.type == MarkdownNodeTypeBlockquote && (blockquoteContent || !ENRMFitsInText(child)))) {
       if (currentTextNodes.count > 0) {
         [segments addObject:[ENRMTextSegment segmentWithNodes:[currentTextNodes copy]]];
         [currentTextNodes removeAllObjects];
@@ -200,7 +226,7 @@ ENRMRenderSegments(MarkdownASTNode *ast, StyleConfig *config, BOOL allowTrailing
                    NSInteger startingTaskIndex, ENRMWritingDirectionMode writingDirectionMode,
                    NSWritingDirection layoutDirection, ENRMTextRenderCache *cache)
 {
-  NSArray *segments = ENRMSplitASTIntoSegments(ast);
+  NSArray *segments = ENRMSplitASTIntoSegments(ast, blockquoteContent);
   NSUInteger lastTextIndex = [segments indexOfObjectWithOptions:NSEnumerationReverse
                                                     passingTest:^BOOL(id segment, NSUInteger index, BOOL *stop) {
                                                       return [segment isKindOfClass:[ENRMTextSegment class]];

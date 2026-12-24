@@ -23,6 +23,7 @@ typedef struct {
   NSInteger blockquoteDepth; // -1 = not in blockquote
   NSInteger listDepth;       // -1 = not in list
   BOOL needsBlankLine;
+  BOOL quoteBlockEnded; // a block other than a list item ended inside a quote
 } ExtractionState;
 
 #pragma mark - Helper Functions
@@ -150,7 +151,7 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
   // Headings may span multiple attribute runs
   __block NSString *currentHeadingType = nil;
   __block NSMutableString *headingContent = nil;
-  __block ExtractionState state = {.blockquoteDepth = -1, .listDepth = -1, .needsBlankLine = NO};
+  __block ExtractionState state = {.blockquoteDepth = -1, .listDepth = -1, .needsBlankLine = NO, .quoteBlockEnded = NO};
 
   // The last formatted inline segment appended to `result`, so the next run can extend it.
   // Attribute runs split on attributes that carry no inline formatting (e.g. the list-marker
@@ -235,19 +236,18 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                             return;
                           }
 
-                          if (!inList && state.listDepth >= 0) {
-                            ensureBlankLine(result);
-                            state.listDepth = -1;
-                            return;
-                          }
-
                           if (inBlockquote || inList) {
                             if (![result hasSuffix:@"\n"]) {
                               [result appendString:@"\n"];
                             }
+                            if (!inList) {
+                              state.quoteBlockEnded = YES;
+                              state.listDepth = -1;
+                            }
                             return;
                           }
 
+                          state.listDepth = -1;
                           ensureBlankLine(result);
                           return;
                         }
@@ -293,6 +293,7 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         // Blockquotes
                         NSNumber *bqDepthNum = attrs[BlockquoteDepthAttributeName];
                         NSInteger currentBqDepth = bqDepthNum ? [bqDepthNum integerValue] : -1;
+                        NSInteger previousBqDepth = state.blockquoteDepth;
                         NSString *blockquotePrefix = nil;
 
                         if (currentBqDepth >= 0) {
@@ -314,9 +315,21 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         if (currentListDepth >= 0) {
                           state.listDepth = currentListDepth;
                         } else if (state.listDepth >= 0) {
-                          ensureBlankLine(result);
+                          if (blockquotePrefix && previousBqDepth >= 0) {
+                            state.quoteBlockEnded = YES;
+                          } else {
+                            ensureBlankLine(result);
+                          }
                           state.listDepth = -1;
                         }
+
+                        if (state.quoteBlockEnded && !state.needsBlankLine && blockquotePrefix &&
+                            previousBqDepth >= 0 && isAtLineStart(result)) {
+                          // Without a quoted blank line the two blocks would be one paragraph.
+                          NSInteger depth = MIN(previousBqDepth, currentBqDepth);
+                          [result appendFormat:@"%@>\n", depth > 0 ? buildBlockquotePrefix(depth - 1) : @""];
+                        }
+                        state.quoteBlockEnded = NO;
 
                         // Inline formatting
                         BOOL isBold, isItalic, isMonospace;
