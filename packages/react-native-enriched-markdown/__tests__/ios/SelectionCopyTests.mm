@@ -297,7 +297,8 @@ static void ENRMPerform(UIAction *action)
     XCTAssertTrue([text containsString:@"before"] && [text containsString:@"quote"] && [text containsString:@"after"]);
   }
   for (NSString *quote in @[
-         @"> ```\n> code\n> ```", @"> | t |\n> |---|\n> | 1 |", @"> > ```\n> > code\n> > ```", @"> [!NOTE]\n> note"
+         @"> ```\n> code\n> ```", @"> | t |\n> |---|\n> | 1 |", @"> > ```\n> > code\n> > ```",
+         @"> - ```\n>   code\n>   ```", @"> [!NOTE]\n> note"
        ]) {
     NSArray<ENRMRenderedSegment *> *segments = render(quote);
     XCTAssertEqual(segments.count, 3u, @"%@", quote);

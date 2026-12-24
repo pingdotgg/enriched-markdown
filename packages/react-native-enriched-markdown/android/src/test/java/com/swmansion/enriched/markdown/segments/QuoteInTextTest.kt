@@ -40,7 +40,7 @@ class QuoteInTextTest {
         MarkdownASTNode(NodeType.Paragraph, attributes = mapOf(BLOCK_SLOT_ID_ATTRIBUTE to "slot")),
       )
     for (block in blocks) {
-      for (quote in listOf(quote(block), quote(quote(block)))) {
+      for (quote in listOf(quote(block), quote(quote(block)), quote(unorderedList(listItem(block))))) {
         assertEquals(MarkdownSegment.Blockquote(quote), split(quote)[1])
       }
     }

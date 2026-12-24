@@ -63,9 +63,9 @@ static NSInteger ENRMCountTaskItems(MarkdownASTNode *node)
 
 // Whether a quote can render inside the text around it, which lets a selection run through it.
 // Blocks that need a view of their own keep the quote in a container view.
-static BOOL ENRMQuoteFitsInText(MarkdownASTNode *quote)
+static BOOL ENRMFitsInText(MarkdownASTNode *node)
 {
-  for (MarkdownASTNode *child in quote.children) {
+  for (MarkdownASTNode *child in node.children) {
     if ([child.attributes[@"blockSlotId"] length] > 0) {
       return NO;
     }
@@ -76,13 +76,10 @@ static BOOL ENRMQuoteFitsInText(MarkdownASTNode *quote)
       case MarkdownNodeTypeVideo:
       case MarkdownNodeTypeAdmonition:
         return NO;
-      case MarkdownNodeTypeBlockquote:
-        if (!ENRMQuoteFitsInText(child)) {
+      default:
+        if (!ENRMFitsInText(child)) {
           return NO;
         }
-        break;
-      default:
-        break;
     }
   }
   return YES;
@@ -138,7 +135,7 @@ static NSArray *ENRMSplitASTIntoSegments(MarkdownASTNode *root, BOOL blockquoteC
       }
       [segments addObject:[ENRMCodeBlockSegment segmentWithCodeBlockNode:child]];
     } else if (child.type == MarkdownNodeTypeAdmonition ||
-               (child.type == MarkdownNodeTypeBlockquote && (blockquoteContent || !ENRMQuoteFitsInText(child)))) {
+               (child.type == MarkdownNodeTypeBlockquote && (blockquoteContent || !ENRMFitsInText(child)))) {
       if (currentTextNodes.count > 0) {
         [segments addObject:[ENRMTextSegment segmentWithNodes:[currentTextNodes copy]]];
         [currentTextNodes removeAllObjects];

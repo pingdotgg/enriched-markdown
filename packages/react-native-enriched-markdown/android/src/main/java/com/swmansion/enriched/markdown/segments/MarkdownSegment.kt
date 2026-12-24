@@ -42,8 +42,8 @@ const val BLOCK_SLOT_KIND_ATTRIBUTE = "blockSlotKind"
  * Whether a quote can render inside the text around it, which lets a selection run through it.
  * Blocks that need a view of their own keep the quote in a container view.
  */
-private fun fitsInText(quote: MarkdownASTNode): Boolean =
-  quote.children.all { child ->
+private fun fitsInText(node: MarkdownASTNode): Boolean =
+  node.children.all { child ->
     child.getAttribute(BLOCK_SLOT_ID_ATTRIBUTE) == null &&
       when (child.type) {
         MarkdownASTNode.NodeType.Table,
@@ -53,9 +53,7 @@ private fun fitsInText(quote: MarkdownASTNode): Boolean =
         MarkdownASTNode.NodeType.Admonition,
         -> false
 
-        MarkdownASTNode.NodeType.Blockquote -> fitsInText(child)
-
-        else -> true
+        else -> fitsInText(child)
       }
   }
 
