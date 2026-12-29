@@ -38,8 +38,10 @@ static const CGFloat kENRMHeaderDividerAlpha = 0.2;
 static NSString *const kENRMCopySymbolName = @"doc.on.doc";
 static NSString *const kENRMCopiedSymbolName = @"checkmark";
 static const NSTimeInterval kENRMCopyFeedbackDuration = 1.5;
+#if TARGET_OS_OSX
 static const CGFloat kENRMHeaderPressedAlpha = 0.2;
 static const NSTimeInterval kENRMHeaderFadeDuration = 0.4;
+#endif
 
 // Height geometry and code-run construction shared by the instance layout path
 // and the view-free measureHeightForCodeBlockNode:, so the two cannot drift.
@@ -1117,32 +1119,20 @@ static const CGFloat kENRMCodeOverdraw = 64;
 {
   if (generation == _copyFeedbackGeneration) {
     [self resetCopyFeedback];
+#if TARGET_OS_OSX
     [self fadeInCopyButton];
+#endif
   }
 }
 
+#if TARGET_OS_OSX
 - (void)fadeInCopyButton
 {
-  if (ENRMShouldReduceMotion()) {
-    return;
-  }
-#if !TARGET_OS_OSX
-  UIButton *copyButton = _copyButton;
-  if (copyButton.highlighted) {
-    return;
-  }
-  copyButton.alpha = kENRMHeaderPressedAlpha;
-  [UIView animateWithDuration:kENRMHeaderFadeDuration
-                        delay:0
-                      options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
-                   animations:^{ copyButton.alpha = 1; }
-                   completion:nil];
-#else
-  if (_copyButton.alphaValue == 1) {
+  if (!ENRMShouldReduceMotion() && _copyButton.alphaValue == 1) {
     [_copyButton fadeIn];
   }
-#endif
 }
+#endif
 
 - (void)resetCopyFeedback
 {
