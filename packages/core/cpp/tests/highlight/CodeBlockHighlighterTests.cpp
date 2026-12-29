@@ -58,6 +58,7 @@ TEST_CASE("the last matching pattern wins for a node") {
   CHECK(typeOf(python, "python", "MAX") == HighlightTokenType::Constant);
 }
 
+#ifdef __EMSCRIPTEN__
 TEST_CASE("#is-not? local patterns skip local variables") {
   const std::string ruby = "full = name.strip; puts full";
   CHECK(typeOf(ruby, "ruby", "full", 1) == HighlightTokenType::Variable);
@@ -74,11 +75,13 @@ TEST_CASE("TypeScript and TSX inherit the JavaScript locals") {
   CHECK(typeOf(ts, "typescript", "require", 2) == HighlightTokenType::Variable);
   CHECK(typeOf(ts, "tsx", "require", 2) == HighlightTokenType::Variable);
 }
+#endif
 
 TEST_CASE("an unmapped capture name does not replace a mapped one") {
   CHECK(typeOf("fn f<'AB>() {}", "rust", "AB") == HighlightTokenType::Type);
 }
 
+#ifdef __EMSCRIPTEN__
 TEST_CASE("a method scope does not see outer locals, a block does") {
   const std::string ruby = "x = 1\ndef m\n  x\nend\n[1].each { x }";
   CHECK(typeOf(ruby, "ruby", "x", 2) == HighlightTokenType::Function);
@@ -90,6 +93,7 @@ TEST_CASE("a scope ends right before the code that follows it") {
   CHECK(typeOf(js, "javascript", "require", 1) == HighlightTokenType::Variable);
   CHECK(typeOf(js, "javascript", "require", 2) == HighlightTokenType::Function);
 }
+#endif
 
 namespace {
 bool sameTokens(const std::vector<Markdown::HighlightToken> &a, const std::vector<Markdown::HighlightToken> &b) {
