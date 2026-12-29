@@ -2619,6 +2619,12 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
 
 - (ENRMSelectionCopyHandler)selectionCopyHandler
 {
+  return [self selectionCopyHandlerWithOffset:0];
+}
+
+/// `offset` is where the copied view's text starts in its segment's text.
+- (ENRMSelectionCopyHandler)selectionCopyHandlerWithOffset:(NSUInteger)offset
+{
   __weak EnrichedMarkdown *weakSelf = self;
   return ^(NSString *text, NSString *format, NSRange range, NSString *markdown) {
     EnrichedMarkdown *strongSelf = weakSelf;
@@ -2629,8 +2635,8 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
       emitter->onSelectionCopy({
           .text = std::string(text.UTF8String ?: ""),
           .format = std::string(format.UTF8String),
-          .selectionStart = (int)range.location,
-          .selectionEnd = (int)NSMaxRange(range),
+          .selectionStart = (int)(offset + range.location),
+          .selectionEnd = (int)(offset + NSMaxRange(range)),
           .markdown = std::string(markdown.UTF8String ?: ""),
       });
   };
@@ -2702,14 +2708,15 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
   textView.delegate = self;
   const auto &props = *std::static_pointer_cast<EnrichedMarkdownProps const>(_props);
   ENRMApplySelectionColor(textView, props.selectionColor);
-  __weak ENRMMarkdownTextView *weakView = textView;
+  __weak ENRMTableCellTextView *weakView = textView;
   __weak EnrichedMarkdown *weakSelf = self;
   textView.copySelectionHandler = ^(NSRange range) {
     EnrichedMarkdown *host = weakSelf;
     NSAttributedString *text = weakView.attributedText;
     if (host && NSMaxRange(range) <= text.length) {
       ENRMCopySelection([text attributedSubstringFromRange:range], range,
-                        extractMarkdownFromAttributedString(text, range), host.config, [host selectionCopyHandler]);
+                        extractMarkdownFromAttributedString(text, range), host.config,
+                        [host selectionCopyHandlerWithOffset:[weakView.table renderedOffsetOfSelectedCell]]);
     }
   };
 }
@@ -2740,7 +2747,7 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
   }
   NSString *segmentMarkdown = extractMarkdownFromAttributedString(textView.attributedText, range);
   return buildEditMenuForSelection(textView.attributedText, range, segmentMarkdown, _config, suggestedActions,
-                                   customActions, _selectionMenuConfig, [self selectionCopyHandler]);
+                                   customActions, _selectionMenuConfig, [self selectionCopyHandlerWithOffset:offset]);
 }
 
 - (UITextItemMenuConfiguration *)textView:(UITextView *)textView

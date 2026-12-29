@@ -4,6 +4,7 @@
 #import "../../ios/segments/ENRMTableIOSGridView.h"
 #import "../../ios/segments/TableContainerView.h"
 #import "../../ios/utils/ENRMSpoilerTapUtils.h"
+#import "../../ios/utils/EditMenuUtils.h"
 #import "../../ios/utils/MarkdownExtractor.h"
 #import "../../ios/utils/PasteboardUtils.h"
 #import "../../ios/utils/RuntimeKeys.h"
@@ -23,15 +24,22 @@
 @interface EnrichedMarkdown (ENRMTableSelectionTestLayout)
 - (void)renderMarkdownContent:(NSString *)markdown synchronously:(BOOL)synchronously;
 - (CGSize)computeSegmentLayoutForWidth:(CGFloat)width applyFrames:(BOOL)applyFrames;
+- (ENRMSelectionCopyHandler)selectionCopyHandlerWithOffset:(NSUInteger)offset;
 @end
 
 // Apply any accidental re-render before checking the other table's view and offset.
 @interface ENRMSynchronousTableTestDocument : EnrichedMarkdown
+@property (nonatomic, assign) NSUInteger copyOffset;
 @end
 @implementation ENRMSynchronousTableTestDocument
 - (void)renderMarkdownContent:(NSString *)markdown synchronously:(BOOL)synchronously
 {
   [super renderMarkdownContent:markdown synchronously:YES];
+}
+- (ENRMSelectionCopyHandler)selectionCopyHandlerWithOffset:(NSUInteger)offset
+{
+  self.copyOffset = offset;
+  return [super selectionCopyHandlerWithOffset:offset];
 }
 @end
 
@@ -450,7 +458,7 @@ static NSArray<NSString *> *ENRMMenuTitles(UIMenu *menu)
 {
   UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 320, 400)];
   window.hidden = NO;
-  EnrichedMarkdown *document = [[ENRMSynchronousTableTestDocument alloc] initWithFrame:window.bounds];
+  ENRMSynchronousTableTestDocument *document = [[ENRMSynchronousTableTestDocument alloc] initWithFrame:window.bounds];
   [window addSubview:document];
   auto defaults = std::make_shared<const facebook::react::EnrichedMarkdownProps>();
   auto props = std::make_shared<facebook::react::EnrichedMarkdownProps>(*defaults);
@@ -499,10 +507,18 @@ static NSArray<NSString *> *ENRMMenuTitles(UIMenu *menu)
   NSString *markdown = extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length));
   XCTAssertTrue([markdown containsString:@"[api](https://example.com/api)"], @"%@", markdown);
 
+  // A copy is reported at its place in the table, whose text starts with the header row.
+  NSUInteger cellStart = @"Service\n".length;
+  document.copyOffset = 0;
+  editor.copySelectionHandler(NSMakeRange(0, 7));
+  XCTAssertEqual(document.copyOffset, cellStart);
+
   if (@available(iOS 16.0, *)) {
+    document.copyOffset = 0;
     UIMenu *menu = [(id<UITextViewDelegate>)document textView:editor
                                        editMenuForTextInRange:NSMakeRange(0, 7)
                                              suggestedActions:@[]];
+    XCTAssertEqual(document.copyOffset, cellStart);
     NSArray<NSString *> *titles = ENRMMenuTitles(menu);
     XCTAssertTrue([titles containsObject:@"Tabelle kopieren"], @"%@", titles);
     XCTAssertTrue([titles containsObject:@"Tabelle als Markdown kopieren"], @"%@", titles);
