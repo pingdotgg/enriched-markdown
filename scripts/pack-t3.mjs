@@ -96,7 +96,7 @@ try {
       {
         repository: 'https://github.com/pingdotgg/enriched-markdown',
         commit: git('rev-parse', 'HEAD'),
-        upstreamCommit: '44f1d1342ab2d5eb86c8311557e7a816f25b24cc',
+        upstreamCommit: 'c5fe047ddd70daabf34aba3b1ffe3076495afd27',
         version: pkg.version,
       },
       null,
