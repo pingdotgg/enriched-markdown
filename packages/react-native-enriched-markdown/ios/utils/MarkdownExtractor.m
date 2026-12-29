@@ -23,6 +23,7 @@ typedef struct {
   NSInteger blockquoteDepth; // -1 = not in blockquote
   NSInteger listDepth;       // -1 = not in list
   BOOL needsBlankLine;
+  BOOL quoteBlockEnded; // a block other than a list item ended inside a quote
 } ExtractionState;
 
 #pragma mark - Helper Functions
@@ -50,6 +51,23 @@ static NSString *buildBlockquotePrefix(NSInteger depth)
     [prefix appendString:@"> "];
   }
   return prefix;
+}
+
+/// Separates a heading, divider or image from what precedes it and returns the quote markers it starts with.
+static NSString *beginBlock(NSMutableString *result, ExtractionState *state, NSInteger quoteDepth)
+{
+  BOOL inSameQuote = quoteDepth >= 0 && state->blockquoteDepth >= 0;
+  if (inSameQuote && !state->needsBlankLine && result.length > 0 && isAtLineStart(result)) {
+    NSInteger depth = MIN(state->blockquoteDepth, quoteDepth);
+    [result appendFormat:@"%@>\n", depth > 0 ? buildBlockquotePrefix(depth - 1) : @""];
+  } else {
+    ensureBlankLine(result);
+  }
+  state->blockquoteDepth = quoteDepth;
+  state->listDepth = -1;
+  state->needsBlankLine = quoteDepth < 0;
+  state->quoteBlockEnded = quoteDepth >= 0;
+  return quoteDepth >= 0 ? buildBlockquotePrefix(quoteDepth) : @"";
 }
 
 static NSString *buildListPrefix(NSInteger depth, BOOL isOrdered, NSInteger itemNumber)
@@ -150,7 +168,8 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
   // Headings may span multiple attribute runs
   __block NSString *currentHeadingType = nil;
   __block NSMutableString *headingContent = nil;
-  __block ExtractionState state = {.blockquoteDepth = -1, .listDepth = -1, .needsBlankLine = NO};
+  __block NSInteger headingQuoteDepth = -1;
+  __block ExtractionState state = {.blockquoteDepth = -1, .listDepth = -1, .needsBlankLine = NO, .quoteBlockEnded = NO};
 
   // The last formatted inline segment appended to `result`, so the next run can extend it.
   // Attribute runs split on attributes that carry no inline formatting (e.g. the list-marker
@@ -164,13 +183,12 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
     if (!currentHeadingType || headingContent.length == 0)
       return;
 
-    ensureBlankLine(result);
+    NSString *quotePrefix = beginBlock(result, &state, headingQuoteDepth);
     NSInteger level = [[currentHeadingType substringFromIndex:8] integerValue];
-    [result appendFormat:@"%@%@\n", buildHeadingPrefix(level), headingContent];
+    [result appendFormat:@"%@%@%@\n", quotePrefix, buildHeadingPrefix(level), headingContent];
 
     currentHeadingType = nil;
     headingContent = nil;
-    state.needsBlankLine = YES;
   };
 
   [attributedText
@@ -180,6 +198,9 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         NSString *text = [[attributedText attributedSubstringFromRange:attrRange] string];
                         if (text.length == 0)
                           return;
+
+                        NSNumber *quoteDepthNum = attrs[BlockquoteDepthAttributeName];
+                        NSInteger quoteDepth = quoteDepthNum ? [quoteDepthNum integerValue] : -1;
 
                         // Images and Thematic Breaks
                         NSTextAttachment *attachment = attrs[NSAttachmentAttributeName];
@@ -191,21 +212,14 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                           if (img.isInline) {
                             [result appendFormat:@"![image](%@)", img.imageURL];
                           } else {
-                            ensureBlankLine(result);
-                            [result appendFormat:@"![image](%@)\n", img.imageURL];
-                            state.needsBlankLine = YES;
-                            state.blockquoteDepth = -1;
-                            state.listDepth = -1;
+                            NSString *quotePrefix = beginBlock(result, &state, quoteDepth);
+                            [result appendFormat:@"%@![image](%@)\n", quotePrefix, img.imageURL];
                           }
                           return;
                         }
 
                         if ([attachment isKindOfClass:[ThematicBreakAttachment class]]) {
-                          ensureBlankLine(result);
-                          [result appendString:@"---\n"];
-                          state.needsBlankLine = YES;
-                          state.blockquoteDepth = -1;
-                          state.listDepth = -1;
+                          [result appendFormat:@"%@---\n", beginBlock(result, &state, quoteDepth)];
                           return;
                         }
 
@@ -224,9 +238,13 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
 
                         // Newlines
                         if ([text isEqualToString:@"\n"] || [text isEqualToString:@"\n\n"]) {
-                          NSNumber *bqDepth = attrs[BlockquoteDepthAttributeName];
+                          // The newline that ends a quoted heading: the heading comes before the quote's end.
+                          if (headingQuoteDepth >= 0 && !attrs[MarkdownTypeAttributeName]) {
+                            flushHeading();
+                          }
+
                           NSNumber *listDepth = attrs[ListDepthAttribute];
-                          BOOL inBlockquote = (bqDepth != nil);
+                          BOOL inBlockquote = (quoteDepth >= 0);
                           BOOL inList = (listDepth != nil);
 
                           if (!inBlockquote && state.blockquoteDepth >= 0) {
@@ -235,19 +253,18 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                             return;
                           }
 
-                          if (!inList && state.listDepth >= 0) {
-                            ensureBlankLine(result);
-                            state.listDepth = -1;
-                            return;
-                          }
-
                           if (inBlockquote || inList) {
-                            if (![result hasSuffix:@"\n"]) {
+                            if (!isAtLineStart(result)) {
                               [result appendString:@"\n"];
+                            }
+                            if (!inList) {
+                              state.quoteBlockEnded = YES;
+                              state.listDepth = -1;
                             }
                             return;
                           }
 
+                          state.listDepth = -1;
                           ensureBlankLine(result);
                           return;
                         }
@@ -260,6 +277,7 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                             flushHeading();
                             currentHeadingType = markdownType;
                             headingContent = [NSMutableString string];
+                            headingQuoteDepth = quoteDepth;
                           }
                           [headingContent
                               appendString:[text stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]]];
@@ -291,8 +309,8 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         }
 
                         // Blockquotes
-                        NSNumber *bqDepthNum = attrs[BlockquoteDepthAttributeName];
-                        NSInteger currentBqDepth = bqDepthNum ? [bqDepthNum integerValue] : -1;
+                        NSInteger currentBqDepth = quoteDepth;
+                        NSInteger previousBqDepth = state.blockquoteDepth;
                         NSString *blockquotePrefix = nil;
 
                         if (currentBqDepth >= 0) {
@@ -314,9 +332,21 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         if (currentListDepth >= 0) {
                           state.listDepth = currentListDepth;
                         } else if (state.listDepth >= 0) {
-                          ensureBlankLine(result);
+                          if (blockquotePrefix && previousBqDepth >= 0) {
+                            state.quoteBlockEnded = YES;
+                          } else {
+                            ensureBlankLine(result);
+                          }
                           state.listDepth = -1;
                         }
+
+                        if (state.quoteBlockEnded && !state.needsBlankLine && blockquotePrefix &&
+                            previousBqDepth >= 0 && isAtLineStart(result)) {
+                          // Without a quoted blank line the two blocks would be one paragraph.
+                          NSInteger depth = MIN(previousBqDepth, currentBqDepth);
+                          [result appendFormat:@"%@>\n", depth > 0 ? buildBlockquotePrefix(depth - 1) : @""];
+                        }
+                        state.quoteBlockEnded = NO;
 
                         // Inline formatting
                         BOOL isBold, isItalic, isMonospace;
@@ -397,12 +427,7 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         lastInlineEnd = result.length;
                       }];
 
-  // Flush remaining heading
-  if (currentHeadingType && headingContent.length > 0) {
-    ensureBlankLine(result);
-    NSInteger level = [[currentHeadingType substringFromIndex:8] integerValue];
-    [result appendFormat:@"%@%@\n", buildHeadingPrefix(level), headingContent];
-  }
+  flushHeading();
 
   return result.length > 0 ? result : nil;
 }

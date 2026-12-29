@@ -252,14 +252,15 @@ static std::shared_ptr<const facebook::react::EnrichedMarkdownProps> ENRMFirstMo
   }
 }
 
+// A code block keeps a quote in a view of its own.
 - (void)testTheTextOfABlockquoteAndANestedOneIsLaidOutOnce
 {
-  NSString *markdown =
-      [NSString stringWithFormat:@"%@\n\n> %@\n>\n> > %@", ENRMFirstMountParagraphs(5, @"Before"),
-                                 [ENRMFirstMountParagraphs(5, @"Quoted") stringByReplacingOccurrencesOfString:@"\n"
-                                                                                                   withString:@"\n> "],
-                                 @"A nested quote that wraps over a few lines of the view, as "
-                                 @"quotes in a long answer do."];
+  NSString *markdown = [NSString
+      stringWithFormat:@"%@\n\n> %@\n>\n> ```\n> code\n> ```\n>\n> > %@", ENRMFirstMountParagraphs(5, @"Before"),
+                       [ENRMFirstMountParagraphs(5, @"Quoted") stringByReplacingOccurrencesOfString:@"\n"
+                                                                                         withString:@"\n> "],
+                       @"A nested quote that wraps over a few lines of the view, as "
+                       @"quotes in a long answer do."];
   NSArray<EnrichedMarkdownInternalText *> *segments = [self checkEachTextSegmentOfADocumentIsLaidOutOnce:markdown];
   XCTAssertEqual(segments.count, 3u);
   // The quotes' text is narrower than the document's.
@@ -274,8 +275,8 @@ static std::shared_ptr<const facebook::react::EnrichedMarkdownProps> ENRMFirstMo
       @"\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd, \u05d6\u05d4\u05d5 "
       @"\u05e6\u05d9\u05d8\u05d5\u05d8 \u05d0\u05e8\u05d5\u05da \u05e9\u05e2\u05d5\u05d1\u05e8 "
       @"\u05db\u05de\u05d4 \u05e9\u05d5\u05e8\u05d5\u05ea.";
-  NSString *markdown =
-      [NSString stringWithFormat:@"%@\n\n> %@ %@ %@", ENRMFirstMountParagraphs(3, @"Before"), quote, quote, quote];
+  NSString *markdown = [NSString stringWithFormat:@"%@\n\n> %@ %@ %@\n>\n> ```\n> code\n> ```",
+                                                  ENRMFirstMountParagraphs(3, @"Before"), quote, quote, quote];
   NSArray<EnrichedMarkdownInternalText *> *segments = [self checkEachTextSegmentOfADocumentIsLaidOutOnce:markdown];
   XCTAssertEqual(segments.count, 2u);
   XCTAssertLessThan(segments[1].frame.size.width, kENRMFirstMountWidth);
@@ -288,7 +289,8 @@ static std::shared_ptr<const facebook::react::EnrichedMarkdownProps> ENRMFirstMo
   using namespace facebook::react;
   NSString *quoted = [ENRMFirstMountParagraphs(3, @"Quoted") stringByReplacingOccurrencesOfString:@"\n"
                                                                                        withString:@"\n> "];
-  NSString *first = [NSString stringWithFormat:@"%@\n\n> %@", ENRMFirstMountParagraphs(3, @"Before"), quoted];
+  NSString *first = [NSString
+      stringWithFormat:@"%@\n\n> %@\n>\n> ```\n> code\n> ```", ENRMFirstMountParagraphs(3, @"Before"), quoted];
   [self countPassesOfEverySegment];
   EnrichedMarkdown *view = [[EnrichedMarkdown alloc] initWithFrame:CGRectZero];
   [self mountDocument:view markdown:first];

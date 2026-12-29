@@ -167,6 +167,7 @@ object MarkdownRenderTestSupport {
       "image",
       "superscript",
       "subscript",
+      "thematicBreak",
     ).forEach { style.putMap(it, element()) }
     style.putMap(
       "spoiler",

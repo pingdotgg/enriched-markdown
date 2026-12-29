@@ -11,6 +11,8 @@ import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
+import com.swmansion.enriched.markdown.test.TestAstFactory.heading
+import com.swmansion.enriched.markdown.test.TestAstFactory.image
 import com.swmansion.enriched.markdown.test.TestAstFactory.listItem
 import com.swmansion.enriched.markdown.test.TestAstFactory.orderedList
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
@@ -235,6 +237,38 @@ class ClipboardExportTest {
     val end = spannable.indexOf("second") + "sec".length
     assertEquals("```\nfirst\nsec\n```\n", MarkdownExtractor.extractFromSpannable(spannable, 0, end))
   }
+
+  @Test
+  fun blocksInAQuoteStaySeparateAndQuoted() {
+    val title = heading(2, text("title"))
+    val cases =
+      listOf(
+        listOf(line("one"), line("two")) to "> one\n>\n> two",
+        listOf(line("one"), quote(line("nested")), line("two")) to "> one\n>\n> > nested\n>\n> two",
+        listOf(quote(line("one"), line("two"))) to "> > one\n> >\n> > two",
+        listOf(line("one"), unorderedList(listItem(line("a")), listItem(line("b"))), line("two")) to
+          "> one\n>\n> - a\n> - b\n>\n> two",
+        listOf(title) to "> ## title",
+        listOf(title, line("one")) to "> ## title\n>\n> one",
+        listOf(line("one"), title) to "> one\n>\n> ## title",
+        listOf(quote(title, line("one"))) to "> > ## title\n> >\n> > one",
+        listOf(line("one"), MarkdownASTNode(MarkdownASTNode.NodeType.ThematicBreak), line("two")) to "> one\n>\n> ---\n>\n> two",
+        listOf(line("one"), paragraph(image("")), line("two")) to "> one\n>\n> ![image]()\n>\n> two",
+      )
+    for ((blocks, markdown) in cases) {
+      assertEquals("before\n\n$markdown\n\nafter", exportMarkdown(line("before"), quote(*blocks.toTypedArray()), line("after")))
+    }
+    assertEquals("> one\n\n> two", exportMarkdown(quote(line("one")), quote(line("two"))))
+    // The heading's top margin is a line of its own, at the start of the selection here.
+    val style = MarkdownRenderTestSupport.styleConfig(elements = mapOf("h2" to mapOf("marginTop" to 8.0)))
+    val spannable = MarkdownRenderTestSupport.render(style, quote(title))
+    assertEquals("> ## title", MarkdownExtractor.extractFromSpannable(spannable, 0, spannable.length).trimEnd('\n'))
+  }
+
+  private fun line(content: String) = paragraph(text(content))
+
+  private fun quote(vararg children: MarkdownASTNode) =
+    MarkdownASTNode(MarkdownASTNode.NodeType.Blockquote, children = children.toList())
 
   private fun highlight(
     spannable: Spannable,

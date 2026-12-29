@@ -99,14 +99,14 @@ object MarkdownExtractor {
     // Check for thematic breaks first (uses " \n" as placeholder)
     val thematicBreakSpans = spannable.getSpans(segmentStart, segmentEnd, ThematicBreakSpan::class.java)
     if (thematicBreakSpans.isNotEmpty()) {
-      appendThematicBreak(result, state)
+      appendThematicBreak(quoteDepth(spannable, segmentStart, segmentEnd), result, state)
       return true
     }
 
     if (segmentText == "\uFFFC" || segmentText == "\u200B") {
       val imageSpans = spannable.getSpans(segmentStart, segmentEnd, ImageSpan::class.java)
       if (imageSpans.isNotEmpty()) {
-        appendImage(imageSpans[0], result, state)
+        appendImage(imageSpans[0], quoteDepth(spannable, segmentStart, segmentEnd), result, state)
         return true
       }
 
@@ -128,14 +128,18 @@ object MarkdownExtractor {
       return true
     }
 
+    val headingSpans = spannable.getSpans(segmentStart, segmentEnd, HeadingSpan::class.java)
+
     if (segmentText == "\n" || segmentText == "\n\n") {
+      // The newline that ends a quoted heading: the heading comes before the quote's end.
+      if (headingSpans.isEmpty() && headingAccumulator.quoteDepth >= 0) headingAccumulator.flush(result, state)
       handleNewline(spannable, segmentStart, segmentEnd, result, state)
       return true
     }
 
-    val headingSpans = spannable.getSpans(segmentStart, segmentEnd, HeadingSpan::class.java)
     if (headingSpans.isNotEmpty()) {
-      headingAccumulator.accumulate(headingSpans[0].level, segmentText, result, state)
+      val quoteDepth = quoteDepth(spannable, segmentStart, segmentEnd)
+      headingAccumulator.accumulate(headingSpans[0].level, quoteDepth, segmentText, result, state)
       return true
     } else {
       headingAccumulator.flush(result, state)
@@ -152,9 +156,21 @@ object MarkdownExtractor {
     result: StringBuilder,
     state: ExtractionState,
   ) {
+    val previousQuoteDepth = state.blockquoteDepth
     val blockquotePrefix = detectBlockquote(spannable, segmentStart, segmentEnd, state)
     val listPrefix = detectList(spannable, segmentStart, segmentEnd, state)
     var segment = applyInlineFormatting(spannable, segmentText, segmentStart, segmentEnd)
+
+    if (state.quoteBlockEnded &&
+      !state.needsBlankLine &&
+      blockquotePrefix != null &&
+      previousQuoteDepth >= 0 &&
+      result.isAtLineStart()
+    ) {
+      // Without a quoted blank line the two blocks would be one paragraph.
+      result.append(">" + " >".repeat(minOf(previousQuoteDepth, state.blockquoteDepth))).append("\n")
+    }
+    state.quoteBlockEnded = false
 
     if (result.isAtLineStart() && !segmentText.startsWith("\n")) {
       segment = buildBlockPrefix(blockquotePrefix, listPrefix) + segment
@@ -170,30 +186,51 @@ object MarkdownExtractor {
 
   private fun appendImage(
     img: ImageSpan,
+    quoteDepth: Int,
     result: StringBuilder,
     state: ExtractionState,
   ) {
     if (img.isInline) {
       result.append("![image](${img.imageUrl})")
     } else {
-      result.ensureBlankLine()
+      result.beginBlock(quoteDepth, state)
       result.append("![image](${img.imageUrl})\n")
-      state.needsBlankLine = true
-      state.blockquoteDepth = -1
-      state.listDepth = -1
     }
   }
 
   private fun appendThematicBreak(
+    quoteDepth: Int,
     result: StringBuilder,
     state: ExtractionState,
   ) {
-    result.ensureBlankLine()
+    result.beginBlock(quoteDepth, state)
     result.append("---\n")
-    state.needsBlankLine = true
-    state.blockquoteDepth = -1
-    state.listDepth = -1
   }
+
+  /** Separates a heading, divider or image from what precedes it and writes the quote markers it starts with. */
+  private fun StringBuilder.beginBlock(
+    quoteDepth: Int,
+    state: ExtractionState,
+  ) {
+    val inSameQuote = quoteDepth >= 0 && state.blockquoteDepth >= 0
+    if (inSameQuote && !state.needsBlankLine && isNotEmpty() && isAtLineStart()) {
+      append(">" + " >".repeat(minOf(state.blockquoteDepth, quoteDepth))).append("\n")
+    } else {
+      ensureBlankLine()
+    }
+    append("> ".repeat(quoteDepth + 1))
+    state.blockquoteDepth = quoteDepth
+    state.listDepth = -1
+    state.needsBlankLine = quoteDepth < 0
+    state.quoteBlockEnded = quoteDepth >= 0
+  }
+
+  /** The depth of the innermost quote around a range, or -1 outside quotes. */
+  private fun quoteDepth(
+    spannable: Spannable,
+    start: Int,
+    end: Int,
+  ): Int = spannable.getSpans(start, end, BlockquoteSpan::class.java).maxOfOrNull { it.depth } ?: -1
 
   private fun handleNewline(
     spannable: Spannable,
@@ -214,13 +251,17 @@ object MarkdownExtractor {
         state.blockquoteDepth = -1
       }
 
-      !inList && state.listDepth >= 0 -> {
-        result.ensureBlankLine()
-        state.listDepth = -1
+      inBlockquote || inList -> {
+        if (!result.isAtLineStart()) result.append("\n")
+        if (!inList) {
+          state.quoteBlockEnded = true
+          state.listDepth = -1
+        }
       }
 
-      inBlockquote || inList -> {
-        if (!result.endsWith("\n")) result.append("\n")
+      state.listDepth >= 0 -> {
+        result.ensureBlankLine()
+        state.listDepth = -1
       }
 
       else -> {
@@ -311,8 +352,7 @@ object MarkdownExtractor {
     end: Int,
     state: ExtractionState,
   ): String? {
-    val spans = spannable.getSpans(start, end, BlockquoteSpan::class.java)
-    val depth = spans.maxOfOrNull { it.depth } ?: -1
+    val depth = quoteDepth(spannable, start, end)
 
     return if (depth >= 0) {
       state.blockquoteDepth = depth
@@ -425,6 +465,8 @@ object MarkdownExtractor {
     var blockquoteDepth: Int = -1,
     var listDepth: Int = -1,
     var needsBlankLine: Boolean = false,
+    /** A block other than a list item ended inside a quote. */
+    var quoteBlockEnded: Boolean = false,
     /** The code block whose fence is open, and the indent chosen for it on its first selected segment. */
     var codeBlock: CodeBlockSpan? = null,
     var codeBlockIndent: String = "",
@@ -434,9 +476,12 @@ object MarkdownExtractor {
   private class HeadingAccumulator {
     private var level: Int? = null
     private val content = StringBuilder()
+    var quoteDepth = -1
+      private set
 
     fun accumulate(
       newLevel: Int,
+      newQuoteDepth: Int,
       text: String,
       result: StringBuilder,
       state: ExtractionState,
@@ -444,6 +489,7 @@ object MarkdownExtractor {
       if (level != newLevel) {
         flush(result, state)
         level = newLevel
+        quoteDepth = newQuoteDepth
       }
       content.append(text.trim('\n'))
     }
@@ -455,7 +501,7 @@ object MarkdownExtractor {
       val currentLevel = level ?: return
       if (content.isEmpty()) return
 
-      result.ensureBlankLine()
+      result.beginBlock(quoteDepth, state)
       result.append("#".repeat(currentLevel))
       result.append(" ")
       result.append(content.toString().trim())
@@ -463,7 +509,6 @@ object MarkdownExtractor {
 
       level = null
       content.clear()
-      state.needsBlankLine = true
     }
   }
 

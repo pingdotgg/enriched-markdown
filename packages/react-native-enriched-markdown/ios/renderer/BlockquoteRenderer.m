@@ -12,6 +12,32 @@
 static NSString *const kNestedInfoDepthKey = @"depth";
 static NSString *const kNestedInfoRangeKey = @"range";
 
+// Drops the bottom margin of a quote's last block, so the bar ends at its text and the
+// quote's own margin is the whole gap below it. Returns the new end of the content.
+static NSUInteger ENRMTrimLastBlockMargin(NSMutableAttributedString *output, NSUInteger start)
+{
+  while (output.length > start + 1 && [output.string hasSuffix:@"\n\n"]) {
+    NSDictionary *attributes = [output attributesAtIndex:output.length - 1 effectiveRange:NULL];
+    if (attributes[BlockquoteSpacerAttributeName] || attributes[CodeBlockAttributeName]) {
+      break;
+    }
+    [output deleteCharactersInRange:NSMakeRange(output.length - 1, 1)];
+  }
+
+  NSRange lastParagraph = [output.string paragraphRangeForRange:NSMakeRange(output.length - 1, 0)];
+  [output enumerateAttribute:NSParagraphStyleAttributeName
+                     inRange:lastParagraph
+                     options:0
+                  usingBlock:^(NSParagraphStyle *style, NSRange range, BOOL *stop) {
+                    if (style.paragraphSpacing > 0) {
+                      NSMutableParagraphStyle *trimmed = [style mutableCopy];
+                      trimmed.paragraphSpacing = 0;
+                      [output addAttribute:NSParagraphStyleAttributeName value:trimmed range:range];
+                    }
+                  }];
+  return output.length;
+}
+
 @implementation BlockquoteRenderer
 
 - (id)takeContextSnapshot:(RenderContext *)context
@@ -41,6 +67,9 @@ static NSString *const kNestedInfoRangeKey = @"range";
   NSUInteger end = output.length;
   if (end <= start) {
     return;
+  }
+  if (currentDepth == 0) {
+    end = ENRMTrimLastBlockMargin(output, start);
   }
 
   [self applyStylingAndSpacing:output start:start end:end currentDepth:currentDepth context:context];
@@ -241,17 +270,31 @@ static NSString *const kNestedInfoRangeKey = @"range";
     return la < lb ? NSOrderedAscending : (la > lb ? NSOrderedDescending : NSOrderedSame);
   }];
 
+  // One range per paragraph style, so each block in the quote keeps its own spacing.
+  NSMutableArray<NSValue *> *styleRanges = [NSMutableArray array];
+  void (^collectStyleRanges)(NSRange) = ^(NSRange nonListRange) {
+    [output enumerateAttribute:NSParagraphStyleAttributeName
+                       inRange:nonListRange
+                       options:0
+                    usingBlock:^(id value, NSRange subRange, BOOL *stop) {
+                      [styleRanges addObject:[NSValue valueWithRange:subRange]];
+                    }];
+  };
+
   NSUInteger pos = range.location;
   const NSUInteger end = NSMaxRange(range);
   for (NSValue *val in listRanges) {
     NSRange listRange = [val rangeValue];
     if (pos < listRange.location) {
-      block(NSMakeRange(pos, listRange.location - pos));
+      collectStyleRanges(NSMakeRange(pos, listRange.location - pos));
     }
     pos = MAX(pos, NSMaxRange(listRange));
   }
   if (pos < end) {
-    block(NSMakeRange(pos, end - pos));
+    collectStyleRanges(NSMakeRange(pos, end - pos));
+  }
+  for (NSValue *styleRange in styleRanges) {
+    block([styleRange rangeValue]);
   }
 }
 

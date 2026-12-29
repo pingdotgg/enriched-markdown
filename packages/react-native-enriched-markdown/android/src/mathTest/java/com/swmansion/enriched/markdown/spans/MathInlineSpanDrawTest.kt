@@ -15,6 +15,7 @@ import io.ratex.DisplayList
 import io.ratex.RaTeXColor
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,7 +111,7 @@ class MathInlineSpanDrawTest {
   }
 
   @Test
-  fun aFormulaThatFailsToDrawIsReportedOnceAndLeftBlankInItsBox() {
+  fun aFormulaThatFailsToDrawIsReportedOnceAndShowsItsSourceInItsBox() {
     countWalks()
     MathDisplayLists.get("x", displayMode = false, color = Color.BLACK)
     val reports = mutableListOf<String>()
@@ -122,10 +123,20 @@ class MathInlineSpanDrawTest {
     failWalks = true
     val bitmap = blank()
 
-    repeat(2) { span.draw(Canvas(bitmap), text, 0, 1, X.toFloat(), 0, BASELINE, 100, Paint()) }
+    // At this size the source is wider than the formula, so it has to shrink to stay in the box.
+    val paint = Paint().apply { textSize = 60f }
+    assertTrue(paint.measureText("\$x\$") > width)
+
+    repeat(2) {
+      bitmap.eraseColor(Color.TRANSPARENT)
+      span.draw(Canvas(bitmap), text, 0, 1, X.toFloat(), 0, BASELINE, 100, paint)
+      val inkedColumns = (0 until 200).filter { x -> (0 until 100).any { y -> bitmap.isInked(x, y) } }
+      assertTrue("the source is drawn", inkedColumns.isNotEmpty())
+      assertTrue("$inkedColumns", inkedColumns.first() >= X && inkedColumns.last() <= X + width)
+    }
 
     assertEquals(listOf("x"), reports)
-    assertEquals(0, (0 until 100).sumOf { y -> (0 until 200).count { bitmap.isInked(it, y) } })
+    assertEquals(60f, paint.textSize, 0f)
     // Its line keeps the box it was laid out with.
     val after = Paint.FontMetricsInt()
     assertEquals(width, span.getSize(Paint(), text, 0, 1, after))
