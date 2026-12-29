@@ -60,7 +60,14 @@ export type {
 } from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/linkPill';
 export type { LinkRecognition } from './types/linkRecognition';
-export type { TextPressEvent } from './types/events';
+export type { TextHighlight } from './types/MarkdownTextProps';
+export type {
+  TextPressEvent,
+  RenderedTextBlock,
+  RenderedTextChangeEvent,
+  HighlightRect,
+  HighlightLayoutEvent,
+} from './types/events';
 export type { HeadingStyle } from './types/MarkdownTextInputStyle';
 export type {
   LinkContextMenuItem,
