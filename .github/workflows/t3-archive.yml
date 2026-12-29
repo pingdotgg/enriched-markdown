@@ -1,0 +1,81 @@
+# Builds the archive T3 Code ships (pingdotgg/t3code, apps/*/deps/*.tgz) from this branch and signs it.
+# T3 Code's CI accepts only an archive this workflow signed on a push to t3/mobile-tarball-compact, so a change reaches the app
+# by being merged here first. Merge pull requests with a merge commit; a pull request gets an unsigned
+# archive to test with (gh run download).
+name: T3 archive
+
+on:
+  push:
+    branches: ["t3/mobile-tarball-compact"]
+  pull_request:
+    branches: ["t3/mobile-tarball-compact"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The pull request's own commit, not GitHub's merge of it: the archive records what it was built from.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn workspace react-native-enriched-markdown prepare
+      - name: Build the archive
+        run: node scripts/pack-t3.mjs "$RUNNER_TEMP/packed"
+      # The commit is in the name, so every build is a distinct dependency path in T3 Code.
+      - name: Name it after its commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/archive"
+          for f in "$RUNNER_TEMP"/packed/*.tgz; do
+            cp "$f" "$RUNNER_TEMP/archive/$(basename "$f" .tgz)-$(git rev-parse --short=8 HEAD).tgz"
+          done
+          test "$(ls "$RUNNER_TEMP/archive" | wc -l)" -eq 1
+          sha256sum "$RUNNER_TEMP"/archive/*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive
+          path: ${{ runner.temp }}/archive/*.tgz
+          if-no-files-found: error
+
+  # Apart from the build, so that nothing the build installs or runs ever has a token that can sign or publish.
+  publish:
+    name: Sign and publish
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archive
+          path: archive
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: archive/*.tgz
+      # The release keeps the commit reachable even when the branch is rebased onto a new upstream.
+      - name: Publish as t3-build-<commit>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="t3-build-${GITHUB_SHA::12}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+            --title "T3 archive ${GITHUB_SHA::8}" --notes "Built from $GITHUB_SHA on $GITHUB_REF_NAME."
+          gh release upload "$tag" archive/*.tgz --clobber
