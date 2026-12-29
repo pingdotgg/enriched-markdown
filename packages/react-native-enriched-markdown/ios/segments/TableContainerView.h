@@ -1,7 +1,7 @@
 #pragma once
 #import "ENRMDynamicBlockProps.h"
-#import "ENRMSpoilerOverlayView.h"
 #import "ENRMHighlightCoordinator.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "ENRMUIKit.h"
 #import "ParagraphStyleUtils.h"
 #import "StyleConfig.h"
@@ -59,7 +59,8 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 
 #if !TARGET_OS_OSX
 - (NSArray<UIAction *> *)tableCopyActions;
-- (void)showTableMenuAtPoint:(CGPoint)point;
+/// Where the cell under the selection starts in `renderedText`.
+- (NSUInteger)renderedOffsetOfSelectedCell;
 - (void)copyTableToPasteboard;
 - (void)copyMarkdownToPasteboard;
 #endif

@@ -376,7 +376,7 @@ export interface SelectionMenuConfig {
   copyImageUrl: boolean;
   copyLabel: string;
   copyAsMarkdownLabel: string;
-  // Android: the whole-table actions in the menu of a selection inside a cell.
+  // The whole-table actions in the menu of a selection inside a cell.
   copyTableLabel: string;
   copyTableAsMarkdownLabel: string;
   copyImageUrlLabel: string;

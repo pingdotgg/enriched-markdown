@@ -634,18 +634,14 @@ Controls the built-in actions in the native text selection menu (and the table/m
 interface TextSelectionMenuConfig {
   copy?: { label?: string }; // system Copy: relabel only, cannot be hidden
   copyAsMarkdown?: { enabled?: boolean; label?: string };
-  copyTable?: { label?: string }; // Android: whole table, from a selection inside a cell
-  copyTableAsMarkdown?: { label?: string }; // Android
+  copyTable?: { label?: string }; // whole table, from a selection inside a cell
+  copyTableAsMarkdown?: { label?: string };
   copyImageUrl?: {
     // shown when the selection contains images
     enabled?: boolean;
     label?: string; // single image
     pluralLabels?: TextSelectionMenuPluralLabels; // 2 or more images
   };
-  // iOS: whole-table actions added to a text selection inside a table cell,
-  // shown when enableBlockContextMenu is on. Relabel only.
-  copyTable?: { label?: string };
-  copyTableAsMarkdown?: { label?: string };
 }
 
 interface TextSelectionMenuPluralLabels {

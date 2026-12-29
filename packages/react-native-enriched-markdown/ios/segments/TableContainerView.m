@@ -271,7 +271,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 }
 
 #if !TARGET_OS_OSX
-@interface TableContainerView () <UIContextMenuInteractionDelegate, UIEditMenuInteractionDelegate>
+@interface TableContainerView () <UIContextMenuInteractionDelegate>
 @end
 #else
 @interface TableContainerView ()
@@ -329,8 +329,6 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   // Frame, in grid coordinates, of the link whose menu is being presented.
   CGRect _linkMenuFrame;
   ENRMLinkMenuLift *_linkMenuLift;
-  UIEditMenuInteraction *_tableEditMenu API_AVAILABLE(ios(16.0));
-  UIEditMenuConfiguration *_tableMenuConfiguration API_AVAILABLE(ios(16.0));
 #endif
 }
 
@@ -413,10 +411,6 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   [_scrollView addSubview:_gridContainer];
   UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
   [_gridContainer addInteraction:contextMenu];
-  if (@available(iOS 16.0, *)) {
-    _tableEditMenu = [[UIEditMenuInteraction alloc] initWithDelegate:self];
-    [_gridContainer addInteraction:_tableEditMenu];
-  }
 #endif
 }
 
@@ -763,7 +757,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   [_linkMenuLift end];
 }
 
-/// A link's menu lifts only the link, see `ENRMLinkMenuLift`; the table's own menu on iOS 15 (no link
+/// A link's menu lifts only the link, see `ENRMLinkMenuLift`; the table's own menu (no link
 /// frame) lifts the whole grid.
 - (UITargetedPreview *)linkPreviewForInteraction:(UIContextMenuInteraction *)interaction
 {
@@ -821,10 +815,6 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
                     previewProvider:nil
                      actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) { return linkMenu; }];
   }
-  // From iOS 16 the table's own menu is an edit menu, see -showTableMenuAtPoint:.
-  if (@available(iOS 16.0, *)) {
-    return nil;
-  }
   if (!self.dynamicProps.enableBlockContextMenu || [grid ownsCellInteractionAtPoint:location])
     return nil;
   [self.dynamicProps.activeSelectionGrid clearSelectionView];
@@ -837,57 +827,16 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
                                                   }];
 }
 
-- (void)showTableMenuAtPoint:(CGPoint)point
+- (NSUInteger)renderedOffsetOfSelectedCell
 {
-  if (@available(iOS 16.0, *)) {
-    if (self.dynamicProps.enableBlockContextMenu)
-      [_tableEditMenu presentEditMenuWithConfiguration:[UIEditMenuConfiguration configurationWithIdentifier:@"table"
-                                                                                                sourcePoint:point]];
+  ENRMTableIOSGridView *grid = (ENRMTableIOSGridView *)_gridContainer;
+  NSUInteger offset = 0;
+  for (NSUInteger r = 0; r < _rows.count && r <= grid.selectedRow; r++) {
+    NSUInteger count = r == grid.selectedRow ? MIN(grid.selectedColumn, _rows[r].count) : _rows[r].count;
+    for (NSUInteger c = 0; c < count; c++)
+      offset += [self renderedTextOfCell:_rows[r][c]].length + 1;
   }
-}
-
-- (UIMenu *)editMenuInteraction:(UIEditMenuInteraction *)interaction
-           menuForConfiguration:(UIEditMenuConfiguration *)configuration
-               suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0))
-{
-  if (!self.dynamicProps.enableBlockContextMenu ||
-      (![@"table" isEqual:configuration.identifier] &&
-       [(ENRMTableIOSGridView *)_gridContainer ownsCellInteractionAtPoint:configuration.sourcePoint]))
-    return nil;
-  [self.dynamicProps.activeSelectionGrid clearSelectionView];
-  _tableMenuConfiguration = configuration;
-  [self becomeFirstResponder];
-  return [UIMenu menuWithChildren:[self tableActionsWithTitle:self.dynamicProps.menuCopyLabel
-                                                markdownTitle:self.dynamicProps.menuCopyAsMarkdownLabel]];
-}
-
-- (void)editMenuInteraction:(UIEditMenuInteraction *)interaction
-    willDismissMenuForConfiguration:(UIEditMenuConfiguration *)configuration
-                           animator:(id<UIEditMenuInteractionAnimating>)animator API_AVAILABLE(ios(16.0))
-{
-  if (_tableMenuConfiguration == configuration) {
-    _tableMenuConfiguration = nil;
-    [self resignFirstResponder];
-  }
-}
-
-- (BOOL)canBecomeFirstResponder
-{
-  return YES;
-}
-
-- (BOOL)canPerformAction:(SEL)action withSender:(id)sender
-{
-  if (@available(iOS 16.0, *)) {
-    return action == @selector(copy:) && _tableMenuConfiguration && self.isFirstResponder &&
-           self.dynamicProps.enableBlockContextMenu;
-  }
-  return NO;
-}
-
-- (void)copy:(id)sender
-{
-  [self copyTableToPasteboard];
+  return offset;
 }
 
 - (NSArray<UIAction *> *)tableCopyActions
@@ -998,6 +947,11 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   return @"table";
 }
 
+- (NSString *)renderedTextOfCell:(TableCellData *)cell
+{
+  return (self.config.copyLinksAsMarkdown ? cell.linkedPlainText : nil) ?: cell.plainText ?: @"";
+}
+
 - (NSString *)buildPlainTextFromRows
 {
   if (_rows.count == 0)
@@ -1009,8 +963,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     NSMutableArray<NSString *> *rowContent = [NSMutableArray arrayWithCapacity:row.count];
 
     for (TableCellData *cell in row) {
-      NSString *text = (self.config.copyLinksAsMarkdown ? cell.linkedPlainText : nil) ?: cell.plainText;
-      [rowContent addObject:text ?: @""];
+      [rowContent addObject:[self renderedTextOfCell:cell]];
     }
 
     [result appendFormat:@"%@\n", [rowContent componentsJoinedByString:@"\t"]];

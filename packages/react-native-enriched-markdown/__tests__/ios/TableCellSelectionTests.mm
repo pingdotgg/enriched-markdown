@@ -3,6 +3,7 @@
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/segments/ENRMTableIOSGridView.h"
 #import "../../ios/segments/TableContainerView.h"
+#import "../../ios/utils/ENRMSpoilerTapUtils.h"
 #import "../../ios/utils/MarkdownExtractor.h"
 #import "../../ios/utils/PasteboardUtils.h"
 #import "../../ios/utils/RuntimeKeys.h"
@@ -34,8 +35,7 @@
 }
 @end
 
-@interface TableContainerView (ENRMTableSelectionTestMenu) <UIEditMenuInteractionDelegate,
-                                                            UIContextMenuInteractionDelegate>
+@interface TableContainerView (ENRMTableSelectionTestMenu) <UIContextMenuInteractionDelegate>
 @end
 
 @interface ENRMTableIOSGridView (ENRMTableSelectionTestHit)
@@ -150,13 +150,11 @@ static ENRMTableIOSGridView *ENRMFindTableGrid(UIView *view)
        ]) {
     XCTAssertEqual([nested hitTest:value.CGPointValue withEvent:touch], nested);
   }
-  if (@available(iOS 16.0, *)) {
-    auto config = [UIEditMenuConfiguration configurationWithIdentifier:nil sourcePoint:CGPointMake(130, 12)];
-    UIEditMenuInteraction *interaction = [[UIEditMenuInteraction alloc] initWithDelegate:nested.table];
-    UIMenu *menu = [nested.table editMenuInteraction:interaction menuForConfiguration:config suggestedActions:@[]];
-    XCTAssertEqualObjects([menu.children valueForKey:@"title"], (@[ @"Copy", @"Copy as Markdown" ]));
-    XCTAssertNil(nested.table.dynamicProps.activeSelectionGrid);
-  }
+  UIContextMenuInteraction *interaction = [[UIContextMenuInteraction alloc] initWithDelegate:nested.table];
+  XCTAssertNil([nested.table contextMenuInteraction:interaction configurationForMenuAtLocation:space]);
+  XCTAssertNotNil([nested.table contextMenuInteraction:interaction
+                        configurationForMenuAtLocation:CGPointMake(130, 12)]);
+  XCTAssertNil(nested.table.dynamicProps.activeSelectionGrid);
   [nested hitTest:space withEvent:touch];
   XCTAssertEqual(outer.table.dynamicProps.activeSelectionGrid, nested);
   ENRMTableCellTextView *editor = nested.selectionView;
@@ -513,13 +511,36 @@ static NSArray<NSString *> *ENRMMenuTitles(UIMenu *menu)
     XCTAssertTrue([titles containsObject:@"Tabelle kopieren"], @"%@", titles);
     XCTAssertTrue([titles containsObject:@"Tabelle als Markdown kopieren"], @"%@", titles);
     XCTAssertFalse([titles containsObject:@"Copy Table"], @"%@", titles);
-
-    // From iOS 16 the whole-table menu is an edit menu, so the context menu stays out of the way.
-    UIContextMenuInteraction *interaction = [[UIContextMenuInteraction alloc] initWithDelegate:grid.table];
-    CGPoint blank = CGPointMake(CGRectGetMaxX(grid.bounds) - 2, CGRectGetMaxY(grid.bounds) - 2);
-    XCTAssertNil([grid.table contextMenuInteraction:interaction configurationForMenuAtLocation:blank]);
   }
   [grid clearSelectionView];
   window.hidden = YES;
+}
+
+- (void)testSelectionReportsItsPlaceInTheTableAndSkipsHiddenSpoilers
+{
+  StyleConfig *style = [StyleConfig new];
+  [style setTableFontSize:16];
+  [style setTableCellPaddingHorizontal:5];
+  [style setTableCellPaddingVertical:5];
+  TableContainerView *table = [[TableContainerView alloc] initWithConfig:style];
+  ENRMTestTableSelectionHost *host = [ENRMTestTableSelectionHost new];
+  table.dynamicProps.tableSelectionHost = host;
+  [table applyTableNode:ENRMParseTable(@"| A | B |\n| --- | --- |\n| same | same |")];
+  CGFloat rowHeight = [table measureHeight:300] / 2;
+  ENRMTableIOSGridView *grid = ENRMFindTableGrid(table);
+  UIEvent *touch = [ENRMTableTouchEvent new];
+  CGFloat secondColumn = [table.shownColumnWidths.firstObject doubleValue] ?: grid.bounds.size.width / 2;
+  [grid hitTest:CGPointMake(secondColumn + 10, rowHeight + 12) withEvent:touch];
+  XCTAssertEqualObjects(grid.selectionView.text, @"same");
+  XCTAssertEqual([table renderedOffsetOfSelectedCell],
+                 [table.renderedText rangeOfString:@"same" options:NSBackwardsSearch].location);
+  [grid clearSelectionView];
+
+  NSDictionary *font = @{NSFontAttributeName : [UIFont systemFontOfSize:16]};
+  NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:@"shown hidden" attributes:font];
+  [text addAttribute:SpoilerAttributeName value:@YES range:NSMakeRange(6, 6)];
+  ENRMUpdateTestGrid(grid, @[ ENRMTestRow(@[ text ]) ], @[ @200 ], @[ @40 ]);
+  XCTAssertEqual([grid hitTest:CGPointMake(10, 12) withEvent:touch], grid);
+  XCTAssertNil(grid.selectionView);
 }
 @end

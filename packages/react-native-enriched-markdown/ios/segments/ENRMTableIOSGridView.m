@@ -40,6 +40,7 @@ typedef struct {
 
 @interface ENRMTableIOSGridView ()
 - (void)stepRowFade:(CADisplayLink *)link;
+- (void)setContentDropped:(BOOL)dropped;
 - (void)drawGridInRect:(CGRect)dirtyRect excludingSelectedText:(BOOL)excludingSelectedText;
 @end
 
@@ -67,6 +68,12 @@ typedef struct {
   CGContextTranslateCTM(UIGraphicsGetCurrentContext(), -origin.x, -origin.y);
   [self.grid drawGridInRect:CGRectOffset(dirtyRect, origin.x, origin.y)
       excludingSelectedText:self.drawsSelectionBackdrop];
+}
+
+- (void)setContentDropped:(BOOL)dropped
+{
+  if (!self.drawsSelectionBackdrop)
+    [self.grid setContentDropped:dropped];
 }
 
 @end
@@ -547,12 +554,21 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, ENR
                                 allowsNearestLink);
 }
 
+// A cell with a hidden spoiler is not selectable: copying it would give the spoiler away.
+- (BOOL)hidesSpoilerAtPoint:(CGPoint)point
+{
+  NSUInteger row, column;
+  CGRect rect;
+  return [self cellAtPoint:point row:&row column:&column cellRect:&rect] &&
+         ENRMTextHasSpoiler(_tableRows[row].cellTexts[column]);
+}
+
 - (BOOL)ownsCellInteractionAtPoint:(CGPoint)point
 {
   ENRMTableIOSItemHit *hit = [self itemAtPoint:point allowsNearestLink:NO];
   return hit &&
          (hit.kind == ENRMTableIOSItemKindText
-              ? self.table.dynamicProps.tableSelectionHost.tableSelectionEnabled
+              ? self.table.dynamicProps.tableSelectionHost.tableSelectionEnabled && ![self hidesSpoilerAtPoint:point]
               : hit.kind == ENRMTableIOSItemKindLink && self.hasLinkContextMenu && self.hasLinkContextMenu(hit.url));
 }
 
@@ -648,7 +664,10 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, ENR
 - (NSAttributedString *)editorTextAtRow:(NSUInteger)row column:(NSUInteger)column
 {
   NSArray<NSAttributedString *> *sources = _tableRows[row].sourceCellTexts;
-  return column < sources.count ? sources[column] : _tableRows[row].cellTexts[column];
+  // A revealed spoiler is only revealed in the drawn text.
+  if (column >= sources.count || ENRMTextHasSpoiler(sources[column]))
+    return _tableRows[row].cellTexts[column];
+  return sources[column];
 }
 
 - (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column
@@ -739,7 +758,7 @@ static BOOL ENRMTableHitsGrabber(CGPoint point, CGRect caret, CGFloat grabberY, 
   if (![self cellAtPoint:point row:&row column:&column cellRect:&rect])
     return self;
   NSAttributedString *text = _tableRows[row].cellTexts[column];
-  if (text.length == 0)
+  if (text.length == 0 || ENRMTextHasSpoiler(text))
     return self;
   ENRMTableTextGeometry geometry = [self geometryForText:text column:column cellRect:rect];
   if (itemInAttributedString(text, geometry, point, NO).kind != ENRMTableIOSItemKindText)
@@ -810,8 +829,6 @@ static BOOL ENRMTableHitsGrabber(CGPoint point, CGRect caret, CGFloat grabberY, 
     NSString *url = [self linkAtPoint:point].url;
     if (url && self.onLinkLongTap)
       self.onLinkLongTap(url);
-    else
-      [self.table showTableMenuAtPoint:point];
   }
 }
 

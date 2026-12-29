@@ -2718,6 +2718,10 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
     editMenuForTextInRange:(NSRange)range
           suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0))
 {
+  // Reported selections are positions in the segment's text, and a cell is only part of its table.
+  TableContainerView *table =
+      [textView isKindOfClass:ENRMTableCellTextView.class] ? ((ENRMTableCellTextView *)textView).table : nil;
+  NSUInteger offset = table ? [table renderedOffsetOfSelectedCell] : 0;
   __weak EnrichedMarkdown *weakSelf = self;
   ENRMContextMenuPressHandler handler =
       ^(NSString *itemText, NSString *selectedText, NSUInteger selectionStart, NSUInteger selectionEnd) {
@@ -2725,14 +2729,13 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
         if (strongSelf)
           [strongSelf emitContextMenuItemPress:itemText
                                   selectedText:selectedText
-                                selectionStart:selectionStart
-                                  selectionEnd:selectionEnd];
+                                selectionStart:offset + selectionStart
+                                  selectionEnd:offset + selectionEnd];
       };
   NSMutableArray<UIAction *> *customActions =
       ENRMBuildContextMenuActions(_contextMenuItemTexts, _contextMenuItemIcons, textView, range, handler);
 
-  if ([textView isKindOfClass:ENRMTableCellTextView.class]) {
-    TableContainerView *table = ((ENRMTableCellTextView *)textView).table;
+  if (table) {
     suggestedActions = [suggestedActions arrayByAddingObjectsFromArray:[table tableCopyActions]];
   }
   NSString *segmentMarkdown = extractMarkdownFromAttributedString(textView.attributedText, range);

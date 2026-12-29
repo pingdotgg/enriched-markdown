@@ -89,12 +89,12 @@ export interface SelectionMenuConfig {
   /**
    * The whole-table copy actions in the menu of a selection inside a table cell.
    * @default { label: "Copy table" }
-   * @platform android
+   * @platform ios, android
    */
   copyTable?: { label?: string };
   /**
    * @default { label: "Copy table as Markdown" }
-   * @platform android
+   * @platform ios, android
    */
   copyTableAsMarkdown?: { label?: string };
   /**

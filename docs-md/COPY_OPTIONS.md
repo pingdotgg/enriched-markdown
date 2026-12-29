@@ -110,7 +110,7 @@ Notes:
   [`onSelectionCopy`](./API_REFERENCE.md#onselectioncopy); to react
   to a tap anywhere on a code block, use
   [`onCodeBlockPress`](./API_REFERENCE.md#oncodeblockpress).
-- On Android, a long press on a table cell selects text in it. That menu also has
+- A long press on the text of a table cell selects text in it. That menu also has
   **Copy table** and **Copy table as Markdown**, labeled by `copyTable` and
   `copyTableAsMarkdown`.
 - OS-provided actions (Look Up, Translate…) and the system **Cut / Paste /
