@@ -1,6 +1,7 @@
 # Builds the archive T3 Code ships (pingdotgg/t3code, apps/*/deps/*.tgz) from this branch and signs it.
 # T3 Code's CI accepts only an archive this workflow signed on a push to t3/mobile-tarball-compact, so a change reaches the app
-# by being merged here first. Merge pull requests with a merge commit; pull requests only test the build.
+# by being merged here first. Merge pull requests with a merge commit; a pull request gets an unsigned
+# archive to test with (gh run download).
 name: T3 archive
 
 on:
@@ -20,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The pull request's own commit, not GitHub's merge of it: the archive records what it was built from.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
