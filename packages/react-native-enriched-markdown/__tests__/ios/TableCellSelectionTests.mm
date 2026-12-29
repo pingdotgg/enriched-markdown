@@ -266,6 +266,8 @@ static ENRMTableIOSGridView *ENRMFindTableGrid(UIView *view)
     entry.items = @[ item ];
     table.dynamicProps.linkContextMenus = [ENRMLinkContextMenus new];
     table.dynamicProps.linkContextMenus.entries = @[ entry ];
+    // Without the table's own menu, only a link's can open.
+    table.dynamicProps.enableBlockContextMenu = NO;
     NSString *markdown = @"| Really wide column name |\n| --- |\n| [Docs](https://example.org) |";
     [table applyTableNode:ENRMParseTable(markdown)];
     ENRMTableIOSGridView *grid = ENRMFindTableGrid(table);
