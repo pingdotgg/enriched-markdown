@@ -764,17 +764,6 @@ class EnrichedMarkdownText
       if (enabled && hasRendered) emitRenderedTextChange(highlightCoordinator)
     }
 
-    override fun onLayout(
-      changed: Boolean,
-      left: Int,
-      top: Int,
-      right: Int,
-      bottom: Int,
-    ) {
-      super.onLayout(changed, left, top, right, bottom)
-      highlightCoordinator.reportLayout()
-    }
-
     override var codeBlockPressEnabled: Boolean = false
       private set
 
@@ -850,6 +839,7 @@ class EnrichedMarkdownText
     ) {
       super.onLayout(changed, left, top, right, bottom)
       layoutManager.viewLaidOut()
+      highlightCoordinator.reportLayout()
     }
 
     /**
