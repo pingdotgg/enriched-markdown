@@ -57,9 +57,12 @@
 {
   StyleConfig *config = [[StyleConfig alloc] init];
   [config setBlockquoteMarginBottom:20];
+  [config setH2MarginTop:8];
   for (NSString *quote in @[
          @"> one\n>\n> two", @"> one\n>\n> > nested\n>\n> two", @"> > one\n> >\n> > two",
-         @"> one\n>\n> - a\n> - b\n>\n> two", @"> one\n\n> two"
+         @"> one\n>\n> - a\n> - b\n>\n> two", @"> one\n\n> two", @"> ## title", @"> ## title\n>\n> one",
+         @"> one\n>\n> ## title", @"> > ## title\n> >\n> > one", @"> one\n>\n> ---\n>\n> two",
+         @"> one\n>\n> ![image](https://example.com/a.png)\n>\n> two"
        ]) {
     NSString *markdown = [NSString stringWithFormat:@"before\n\n%@\n\nafter", quote];
     MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
@@ -69,6 +72,15 @@
         ENRMRenderASTNodes(ast.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0).attributedText;
     XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), markdown);
   }
+
+  // A selection that is only the heading, which nothing after it flushes.
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"> ## Warning"
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
+  NSAttributedString *text =
+      ENRMRenderASTNodes(ast.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0).attributedText;
+  NSString *copied = extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length));
+  XCTAssertEqualObjects([copied stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet], @"> ## Warning");
 }
 
 @end
