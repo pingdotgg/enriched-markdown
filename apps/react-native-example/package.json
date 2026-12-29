@@ -29,7 +29,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
-    "react-native-enriched-markdown": "*",
+    "react-native-enriched-markdown": "workspace:*",
     "react-native-gesture-handler": "^2.33.1",
     "react-native-reanimated": "^4.7.1",
     "react-native-safe-area-context": "^5.10.1",

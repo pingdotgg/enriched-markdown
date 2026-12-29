@@ -10,7 +10,7 @@
     "@enriched-markdown/core": "workspace:*",
     "react": "19.1.4",
     "react-native": "0.81.6",
-    "react-native-enriched-markdown": "*",
+    "react-native-enriched-markdown": "workspace:*",
     "react-native-macos": "0.81.4"
   },
   "devDependencies": {

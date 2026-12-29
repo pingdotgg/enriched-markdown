@@ -130,3 +130,6 @@ storybook-static
 
 # Kotlin compiler sessions
 .kotlin/
+
+# Argent e2e snapshot baselines: seeded locally from main (see apps/ios-example/QA.md)
+.argent/e2e/__baselines__/
