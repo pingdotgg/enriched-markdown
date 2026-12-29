@@ -26,7 +26,7 @@ class CodeRenderer(
         SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
       )
       builder.setSpan(
-        CodeBackgroundSpan(config.style, factory.context.resources.displayMetrics.density),
+        CodeBackgroundSpan(config.style),
         start,
         end,
         SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,

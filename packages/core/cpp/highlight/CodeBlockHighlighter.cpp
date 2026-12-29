@@ -121,8 +121,14 @@ struct HighlightQuery {
 // Compiles locals.scm + highlights.scm for the language; nullptr when the query
 // does not compile.
 std::unique_ptr<HighlightQuery> compileQuery(const GrammarEntry &grammar, const TSLanguage *language) {
+#ifdef __EMSCRIPTEN__
   // nullptr in a registry generated before locals existed.
   const char *locals = grammar.localsQuery != nullptr ? grammar.localsQuery : "";
+#else
+  // Native builds leave locals.scm out: tracking scopes over a whole block runs on the main thread
+  // for every highlight, and T3 Code colors local names as it did before.
+  const char *locals = "";
+#endif
   const std::string source = std::string(locals) + grammar.highlightsQuery;
   uint32_t errorOffset = 0;
   TSQueryError errorType = TSQueryErrorNone;

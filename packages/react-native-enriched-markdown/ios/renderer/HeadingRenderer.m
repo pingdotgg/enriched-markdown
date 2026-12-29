@@ -43,8 +43,12 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   [context setBlockStyle:BlockTypeHeading font:style.font color:style.color headingLevel:level];
 
   // Before the children: the links and images they register keep the positions they are rendered at.
+  // After another block the top margin collapses into that block's bottom margin: only the part
+  // above it is added.
   NSUInteger blockStart = output.length;
-  NSUInteger start = blockStart + applyBlockSpacingBefore(output, blockStart, style.marginTop);
+  NSUInteger start =
+      blockStart + (blockStart == 0 ? applyBlockSpacingBefore(output, 0, style.marginTop)
+                                    : applyParagraphSpacingBefore(output, NSMakeRange(blockStart, 0), style.marginTop));
 
   [_rendererFactory renderChildrenOfNode:node into:output context:context];
 
