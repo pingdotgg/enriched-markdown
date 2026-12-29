@@ -596,7 +596,7 @@ class EnrichedMarkdownText
 
       spoilerOverlayDrawer = SpoilerOverlayDrawer.setupIfNeeded(this, styledText, spoilerOverlayDrawer, spoilerOverlay)
 
-      layoutManager.invalidateLayout(changedFrom)
+      layoutManager.textChanged(changedFrom)
 
       if (isStreaming || streamEnding) {
         // Made once something animates; one made already started over with 'none'.
@@ -764,17 +764,6 @@ class EnrichedMarkdownText
       if (enabled && hasRendered) emitRenderedTextChange(highlightCoordinator)
     }
 
-    override fun onLayout(
-      changed: Boolean,
-      left: Int,
-      top: Int,
-      right: Int,
-      bottom: Int,
-    ) {
-      super.onLayout(changed, left, top, right, bottom)
-      highlightCoordinator.reportLayout()
-    }
-
     override var codeBlockPressEnabled: Boolean = false
       private set
 
@@ -839,6 +828,18 @@ class EnrichedMarkdownText
     ) {
       applyContentBoxInset(widthMeasureSpec)
       super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onLayout(
+      changed: Boolean,
+      left: Int,
+      top: Int,
+      right: Int,
+      bottom: Int,
+    ) {
+      super.onLayout(changed, left, top, right, bottom)
+      layoutManager.viewLaidOut()
+      highlightCoordinator.reportLayout()
     }
 
     /**
@@ -908,6 +909,12 @@ class EnrichedMarkdownText
 
     // Fabric never runs a requested layout, so TextView would defer its scroll forever (#1196).
     override fun onPreDraw(): Boolean {
+      layOutAtFrame()
+      return super.onPreDraw()
+    }
+
+    /** Runs a layout the view requested, in the frame Fabric gave it, as its next draw would. */
+    internal fun layOutAtFrame() {
       if (isLayoutRequested && width > 0) {
         measure(
           MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
@@ -915,7 +922,6 @@ class EnrichedMarkdownText
         )
         layout(left, top, right, bottom)
       }
-      return super.onPreDraw()
     }
 
     override fun onDraw(canvas: Canvas) {

@@ -201,3 +201,26 @@ export interface StreamingGradient<Color = string> {
    */
   endColor?: Color;
 }
+
+/** A range of the rendered text painted behind its glyphs. */
+export interface TextHighlight<Color = string> {
+  /** UTF-16 offset in the rendered text where the highlight starts. */
+  start: number;
+  /** UTF-16 offset where the highlight ends (exclusive). */
+  end: number;
+  /**
+   * Fill color. Use a translucent color, so the text selection shows
+   * through. `PlatformColor` and `DynamicColorIOS` are not supported.
+   */
+  color: Color;
+  /**
+   * Corner radius of each line's box.
+   * @default 0
+   */
+  borderRadius?: number;
+  /**
+   * Space added around each line's box.
+   * @default 0
+   */
+  padding?: number;
+}

@@ -17756,7 +17756,7 @@ __metadata:
     react-dom: "npm:19.3.0"
     react-native: "npm:0.88.0"
     react-native-builder-bob: "npm:^0.41.0"
-    react-native-enriched-markdown: "npm:*"
+    react-native-enriched-markdown: "workspace:*"
     react-native-gesture-handler: "npm:^2.33.1"
     react-native-monorepo-config: "npm:^0.3.3"
     react-native-reanimated: "npm:^4.7.1"
@@ -17783,7 +17783,7 @@ __metadata:
     react: "npm:19.1.4"
     react-native: "npm:0.81.6"
     react-native-builder-bob: "npm:^0.41.0"
-    react-native-enriched-markdown: "npm:*"
+    react-native-enriched-markdown: "workspace:*"
     react-native-macos: "npm:0.81.4"
   languageName: unknown
   linkType: soft
@@ -17804,7 +17804,7 @@ __metadata:
     react: "npm:19.3.0"
     react-native: "npm:0.88.0"
     react-native-builder-bob: "npm:^0.41.0"
-    react-native-enriched-markdown: "npm:*"
+    react-native-enriched-markdown: "workspace:*"
     react-native-monorepo-config: "npm:^0.3.3"
   languageName: unknown
   linkType: soft
@@ -17819,7 +17819,7 @@ __metadata:
     katex: "npm:^0.16.44"
     react: "npm:19.2.3"
     react-dom: "npm:19.2.3"
-    react-native-enriched-markdown: "npm:*"
+    react-native-enriched-markdown: "workspace:*"
     typescript: "npm:^5.9.2"
     vite: "npm:^7.2.4"
   languageName: unknown
@@ -17837,27 +17837,13 @@ __metadata:
     react: "npm:19.2.3"
     react-dom: "npm:19.2.3"
     react-native: "npm:0.84.1"
-    react-native-enriched-markdown: "npm:*"
+    react-native-enriched-markdown: "workspace:*"
     react-native-web: "npm:~0.19.13"
     typescript: "npm:^5.9.2"
   languageName: unknown
   linkType: soft
 
-"react-native-enriched-markdown@npm:*":
-  version: 1.2.0
-  resolution: "react-native-enriched-markdown@npm:1.2.0"
-  peerDependencies:
-    katex: ">=0.16.0"
-    react: "*"
-    react-native: "*"
-  peerDependenciesMeta:
-    katex:
-      optional: true
-  checksum: 10c0/4c5924d8bc1516cc4f424d5c6f6420b2445e4b7200dd803dc6bf51b921c877f4588edf5406eff105e9c07ac00c42af393b60955f144fe9b70d6e585dbaafe601
-  languageName: node
-  linkType: hard
-
-"react-native-enriched-markdown@workspace:packages/react-native-enriched-markdown":
+"react-native-enriched-markdown@workspace:*, react-native-enriched-markdown@workspace:packages/react-native-enriched-markdown":
   version: 0.0.0-use.local
   resolution: "react-native-enriched-markdown@workspace:packages/react-native-enriched-markdown"
   dependencies:

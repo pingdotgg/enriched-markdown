@@ -98,9 +98,14 @@ static void ENRMPerform(UIAction *action)
 - (void)testCopyLinksAsMarkdownWritesLinksIntoThePlainText
 {
   StyleConfig *config = [[StyleConfig alloc] init];
-  ENRMRenderResult *result = ENRMRenderASTNodes(
-      ENRMParse(@"See [a \\[b\\] c](https://x.y/p\\(1\\)) and [sp](<https://x.y/a b>) at <https://a.b>").children,
-      config, NO, YES, 0, NSLineBreakStrategyStandard, 0);
+  // This fork reads \[b\] as math; here it is an escaped bracket.
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  flags.latexMath = NO;
+  MarkdownASTNode *root = [[[ENRMMarkdownParser alloc] init]
+      parseMarkdown:@"See [a \\[b\\] c](https://x.y/p\\(1\\)) and [sp](<https://x.y/a b>) at <https://a.b>"
+              flags:flags
+              isGFM:YES];
+  ENRMRenderResult *result = ENRMRenderASTNodes(root.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0);
   EnrichedMarkdownInternalText *view = [[EnrichedMarkdownInternalText alloc] initWithConfig:config];
   [view applyAttributedText:result.attributedText context:result.context];
   view.onSelectionCopy = [self recorder];
