@@ -63,7 +63,7 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 @property (nonatomic, copy, nullable) BOOL (^hasLinkContextMenu)(NSString *url);
 - (nullable ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point;
 /// The link or image under a point of the grid, if any.
-- (nullable ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point;
+- (nullable ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point allowsNearestLink:(BOOL)allowsNearestLink;
 /// Whether a tap at a point of the grid would reveal a spoiler.
 - (BOOL)hasHiddenSpoilerAtPoint:(CGPoint)point;
 

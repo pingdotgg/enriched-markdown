@@ -38,10 +38,6 @@
 @interface TableContainerView (ENRMTableSelectionTestMenu) <UIContextMenuInteractionDelegate>
 @end
 
-@interface ENRMTableIOSGridView (ENRMTableSelectionTestHit)
-- (ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point allowsNearestLink:(BOOL)allowsNearestLink;
-@end
-
 @interface ENRMTestTableSelectionHost : NSObject <ENRMTableSelectionHost>
 @end
 @implementation ENRMTestTableSelectionHost

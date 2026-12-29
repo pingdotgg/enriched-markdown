@@ -581,8 +581,9 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   if ([gridView hasHiddenSpoilerAtPoint:gridPoint]) {
     return YES;
   }
-  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:gridPoint];
-  return hit != nil && (hit.kind == ENRMTableIOSItemKindLink || includeImages);
+  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:gridPoint allowsNearestLink:YES];
+  return hit != nil &&
+         (hit.kind == ENRMTableIOSItemKindLink || (includeImages && hit.kind == ENRMTableIOSItemKindImage));
 }
 #endif
 
