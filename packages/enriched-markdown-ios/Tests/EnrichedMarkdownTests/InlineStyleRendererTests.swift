@@ -86,9 +86,10 @@ final class InlineStyleRendererTests: XCTestCase {
     // MARK: - Superscript / subscript
 
     func testCaretAndTildeRenderLiterallyWithoutFlags() {
-        let result = MarkdownRenderer.render("x^2^ H~2~O", config: config)
+        // Spaced: this fork strikes H~2~O through, as GitHub does.
+        let result = MarkdownRenderer.render("x^2^ H ~ 2 ~ O", config: config)
         XCTAssertTrue(result.string.contains("x^2^"))
-        XCTAssertTrue(result.string.contains("H~2~O"))
+        XCTAssertTrue(result.string.contains("H ~ 2 ~ O"))
     }
 
     func testParserEmitsSuperscriptAndSubscriptNodesOnlyWithFlags() {
