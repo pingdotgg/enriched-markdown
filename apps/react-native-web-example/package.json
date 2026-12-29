@@ -15,7 +15,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.84.1",
-    "react-native-enriched-markdown": "*",
+    "react-native-enriched-markdown": "workspace:*",
     "react-native-web": "~0.19.13"
   },
   "devDependencies": {
