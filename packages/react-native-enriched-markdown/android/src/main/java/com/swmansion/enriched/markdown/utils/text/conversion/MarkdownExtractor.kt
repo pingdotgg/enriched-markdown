@@ -13,6 +13,7 @@ import com.swmansion.enriched.markdown.spans.EmphasisSpan
 import com.swmansion.enriched.markdown.spans.HeadingSpan
 import com.swmansion.enriched.markdown.spans.HighlightSpan
 import com.swmansion.enriched.markdown.spans.ImageSpan
+import com.swmansion.enriched.markdown.spans.LinkLabelSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.spans.ListMarkerAnchorSpan
 import com.swmansion.enriched.markdown.spans.OrderedListSpan
@@ -21,6 +22,7 @@ import com.swmansion.enriched.markdown.spans.StrongSpan
 import com.swmansion.enriched.markdown.spans.TaskListSpan
 import com.swmansion.enriched.markdown.spans.ThematicBreakSpan
 import com.swmansion.enriched.markdown.spans.UnorderedListSpan
+import com.swmansion.enriched.markdown.spans.authoredLinkText
 
 /** Extracts markdown from styled text (Spannable). */
 object MarkdownExtractor {
@@ -51,6 +53,10 @@ object MarkdownExtractor {
     start: Int,
     end: Int,
   ): String {
+    if (spannable.getSpans(start, end, LinkLabelSpan::class.java).isNotEmpty()) {
+      val authored = authoredLinkText(spannable, start, end)
+      return extractFromSpannable(authored, 0, authored.length)
+    }
     val result = StringBuilder()
     val state = ExtractionState()
     val headingAccumulator = HeadingAccumulator()

@@ -134,6 +134,8 @@ export type LinkVariantStyle = LinkStyle & {
 };
 
 export interface LinkInlineIconStyle {
+  /** Visible replacement text. Copy/export retains the authored link text and destination. */
+  label?: string;
   /** Local file, bundled asset or `http(s)` URL. A source that fails shows no icon. */
   iconUri: string;
   /** Tints the icon, keeping its alpha. Omit to keep the image's own colors. */

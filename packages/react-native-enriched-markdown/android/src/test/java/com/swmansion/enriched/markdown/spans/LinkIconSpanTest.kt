@@ -6,11 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.text.Spannable
+import android.text.StaticLayout
 import android.text.TextPaint
 import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.modules.i18nmanager.I18nUtil
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.styles.LinkPillContent
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleMap
@@ -35,6 +37,55 @@ import kotlin.math.floor
 @Config(sdk = [30])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LinkIconSpanTest {
+  @Test
+  fun aReplacementLabelWrapsAndKeepsTheDestinationOnEveryLine() {
+    val label = "InternationalizationConfigurationWithoutAnyWordBreaks.generated.ts"
+    for (size in listOf(16f, 24f, 32f)) {
+      val configured = style(fontSize = size).apply { linkPillContent = mapOf(URL to LinkPillContent(label = label)) }
+      val rendered = render(configured, paragraph(link(URL, text("source")), text(", next.")))
+      assertEquals("\u2068\u2060\uFFFC\u2060$label\u2069, next.", rendered.toString())
+      assertEquals("source, next.", authoredLinkText(rendered).toString())
+      val link = rendered.getSpans(0, rendered.length, LinkSpan::class.java).single()
+      assertEquals(URL, link.url)
+      assertEquals(label.length + 5, rendered.getSpanEnd(link))
+      val layout = StaticLayout.Builder.obtain(rendered, 0, rendered.length, TextPaint(), 200).build()
+      assertTrue(layout.lineCount > 1)
+      assertTrue("First line ends at ${layout.getLineEnd(0)}", layout.getLineEnd(0) > 5) // The icon never sits on a line by itself.
+      for (line in 0 until layout.lineCount) assertTrue(layout.getLineWidth(line) <= 200f)
+      val continuation = layout.getLineStart(1)
+      assertTrue(rendered.getSpans(continuation, continuation + 1, LinkSpan::class.java).contains(link))
+      assertEquals("source", authoredLinkText(rendered, continuation, continuation + 2).toString())
+    }
+  }
+
+  @Test
+  fun replacementLabelsKeepUnicodeAndRightToLeftTextWithTheirIcon() {
+    for (label in listOf("🚀e\u0301中".repeat(20), "ملفطويلجداً".repeat(15), "קובץארוך".repeat(15))) {
+      val rendered =
+        render(
+          style().apply { linkPillContent = mapOf(URL to LinkPillContent(label = label)) },
+          paragraph(link(URL, text("source")), text("!")),
+        )
+      assertEquals("\u2068\u2060\uFFFC\u2060$label\u2069!", rendered.toString())
+      assertEquals("\uFFFC", covered(rendered))
+      val layout = StaticLayout.Builder.obtain(rendered, 0, rendered.length, TextPaint(), 180).build()
+      val plain = render(style(), paragraph(text(label), text("!")))
+      val plainLayout = StaticLayout.Builder.obtain(plain, 0, plain.length, TextPaint(), 180).build()
+      val nativeWidth = maxOf(180f, (0 until plainLayout.lineCount).maxOf { plainLayout.getLineWidth(it) })
+      // Android 11 also lets unbroken Arabic shaping overhang in ordinary text.
+      // The label must preserve native wrapping rather than form an atomic replacement.
+      assertTrue(layout.lineCount > 1)
+      assertTrue("First line ends at ${layout.getLineEnd(0)}", layout.getLineEnd(0) > 5)
+      for (line in 0 until layout.lineCount) {
+        assertTrue(
+          "${label.take(15)} line $line: ${layout.getLineWidth(line)} px [${layout.getLineStart(line)}, ${layout.getLineEnd(line)}]",
+          layout.getLineWidth(line) <= nativeWidth,
+        )
+      }
+      assertEquals("source!", authoredLinkText(rendered).toString())
+    }
+  }
+
   @Test
   fun theIconCoversTheFirstWordAndLeavesTheTextAsItIs() {
     val rendered = renderLink(text(" Thread title here"))
@@ -203,8 +254,11 @@ class LinkIconSpanTest {
 
   private fun iconSpan(rendered: Spannable): LinkIconSpan? = rendered.getSpans(0, rendered.length, LinkIconSpan::class.java).singleOrNull()
 
-  private fun style(backgroundColor: Int = Color.TRANSPARENT): StyleConfig {
-    val map = styleMap()
+  private fun style(
+    backgroundColor: Int = Color.TRANSPARENT,
+    fontSize: Float = FONT_SIZE,
+  ): StyleConfig {
+    val map = styleMap(elements = mapOf("paragraph" to mapOf("fontSize" to fontSize.toDouble())))
     map.putMap("link", (map.getMap("link") as JavaOnlyMap).apply { putString("fontFamily", "") })
     map.putArray(
       "linkVariants",

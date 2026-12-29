@@ -571,6 +571,7 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
             newVariant.pill.borderWidth != oldVariant.pill.borderWidth ||
             newVariant.pill.borderColor != oldVariant.pill.borderColor ||
             newVariant.pill.maxWidth != oldVariant.pill.maxWidth ||
+            newVariant.inlineIcon.label != oldVariant.inlineIcon.label ||
             newVariant.inlineIcon.iconUri != oldVariant.inlineIcon.iconUri ||
             newVariant.inlineIcon.iconTintColor != oldVariant.inlineIcon.iconTintColor) {
           linkVariantsChanged = YES;
@@ -599,8 +600,9 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
           pill.borderColor = RCTUIColorFromSharedColor(entry.pill.borderColor);
           pill.maxWidth = entry.pill.maxWidth;
           variant.pill = pill;
-        } else if (!entry.inlineIcon.iconUri.empty()) {
+        } else if (!entry.inlineIcon.iconUri.empty() || !entry.inlineIcon.label.empty()) {
           LinkInlineIconConfig *inlineIcon = [[LinkInlineIconConfig alloc] init];
+          inlineIcon.label = [[NSString alloc] initWithUTF8String:entry.inlineIcon.label.c_str()];
           inlineIcon.iconUri = [[NSString alloc] initWithUTF8String:entry.inlineIcon.iconUri.c_str()];
           inlineIcon.iconTintColor =
               entry.inlineIcon.iconTintColor ? RCTUIColorFromSharedColor(entry.inlineIcon.iconTintColor) : nil;

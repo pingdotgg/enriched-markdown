@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.accessibility
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.text.Spannable
@@ -9,16 +10,18 @@ import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.appcompat.widget.AppCompatTextView
-import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.highlight.TextHighlightHost
 import com.swmansion.enriched.markdown.highlight.TextHighlightPainter
+import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.TextBackgroundDrawer
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
 import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
 import com.swmansion.enriched.markdown.utils.text.view.copySelection
+import com.swmansion.enriched.markdown.utils.text.view.hasSelectedLinkLabel
 import com.swmansion.enriched.markdown.utils.text.view.replaceAdoptedTextTail
+import com.swmansion.enriched.markdown.utils.text.view.sendAuthoredSelection
 
 /** AppCompatTextView with built-in TalkBack support via MarkdownAccessibilityHelper. */
 abstract class AccessibleMarkdownTextView
@@ -58,10 +61,15 @@ abstract class AccessibleMarkdownTextView
 
     // The selection menu's Copy ends up here, and Ctrl+C (and TalkBack's copy action) call this directly.
     override fun onTextContextMenuItem(id: Int): Boolean {
+      if (id == android.R.id.shareText && hasSelectedLinkLabel()) {
+        sendAuthoredSelection(Intent(Intent.ACTION_SEND).setType("text/plain"), Intent.EXTRA_TEXT, chooser = true)
+        selectionActionMode?.finish()
+        return true
+      }
       if (id == android.R.id.copy) {
         // The platform's copy is what tells the user when the clipboard refuses the clip.
         if (!copySelection(SelectionCopyFormat.PLAIN, onSelectionCopyCallback)) {
-          return super.onTextContextMenuItem(id)
+          return if (hasSelectedLinkLabel()) false else super.onTextContextMenuItem(id)
         }
         selectionActionMode?.finish()
         return true

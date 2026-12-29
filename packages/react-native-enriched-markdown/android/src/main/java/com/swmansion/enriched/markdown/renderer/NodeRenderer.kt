@@ -92,6 +92,26 @@ class RendererFactory(
     }
   }
 
+  /** Moves children's deferred styles into the authored copy before a display label replaces them. */
+  fun replaceDeferredSpans(
+    start: Int,
+    end: Int,
+    length: Int,
+    source: SpannableStringBuilder,
+  ) {
+    val iterator = deferredSpans.iterator()
+    while (iterator.hasNext()) {
+      val entry = iterator.next()
+      if (entry.start >= start && entry.end <= end) {
+        source.setSpan(entry.span, entry.start - start, entry.end - start, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+        iterator.remove()
+      } else if (entry.start >= end) {
+        entry.start += length - (end - start)
+        entry.end += length - (end - start)
+      }
+    }
+  }
+
   fun flushDeferredSpans(builder: SpannableStringBuilder) {
     for (deferred in deferredSpans) {
       builder.setSpan(deferred.span, deferred.start, deferred.end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)

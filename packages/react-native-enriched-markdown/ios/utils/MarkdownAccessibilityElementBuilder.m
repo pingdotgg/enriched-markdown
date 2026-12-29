@@ -4,6 +4,7 @@
 #import "ENRMAccessibilityLabels.h"
 #import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
+#import "ENRMLinkPillText.h"
 #include <TargetConditionals.h>
 
 typedef NS_ENUM(NSInteger, ElementType) { ElementTypeText, ElementTypeLink, ElementTypeImage };
@@ -134,6 +135,15 @@ static const CGFloat kFocusRectPadding = 2.0;
       label = [attachment isKindOfClass:ENRMLinkPillAttachment.class]
                   ? [(ENRMLinkPillAttachment *)attachment linkAccessibilityLabel]
                   : [self spokenTextInRange:spoken textStorage:textView.textStorage labels:labels];
+      ENRMLinkLabel *replacement = [textView.textStorage attribute:ENRMLinkLabelAttributeName
+                                                           atIndex:itemRange.location
+                                                    effectiveRange:NULL];
+      if (replacement) {
+        NSString *source = replacement.originalText.string;
+        label = [replacement.label isEqualToString:source]
+                    ? source
+                    : [NSString stringWithFormat:@"%@, %@", replacement.label, source];
+      }
     }
     [elements addObject:[self createElementForRange:itemRange
                                                type:type

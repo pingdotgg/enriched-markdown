@@ -11,6 +11,7 @@ import com.facebook.react.modules.i18nmanager.I18nUtil
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.LinkFontSpan
 import com.swmansion.enriched.markdown.spans.LinkIconSpan
+import com.swmansion.enriched.markdown.spans.LinkLabelSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.spans.SpoilerSpan
@@ -56,7 +57,11 @@ class LinkRenderer(
     val url = node.getAttribute("url") ?: return
     val recognizedLink = node.getAttribute("recognizedLink") == "true"
 
-    factory.renderWithSpan(builder, { factory.renderChildren(node, builder, onLinkPress, onLinkLongPress) }) { start, end, blockStyle ->
+    factory.renderWithSpan(
+      builder,
+      { factory.renderChildren(node, builder, onLinkPress, onLinkLongPress) },
+    ) { start, originalEnd, blockStyle ->
+      var end = originalEnd
       val variant = factory.styleCache.resolvedVariantForUrl(url)
       val inlineIcon = variant?.inlineIcon?.takeIf { builder.getSpans(start, end, ReplacementSpan::class.java).isEmpty() }
       val linkSpan =
@@ -90,6 +95,37 @@ class LinkRenderer(
         builder.setSpan(pill, start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
         factory.runAfterRender { text -> pill.resolveLeadingMargin(text, text.getSpanStart(pill), text.getSpanEnd(pill)) }
       } else if (inlineIcon != null) {
+        val label =
+          config.style.linkPillContent[url]
+            ?.label
+            ?.takeIf { it.isNotEmpty() } ?: inlineIcon.label
+        if (label.isNotEmpty() && canPresentAsPill(builder, factory, start, end)) {
+          val shown = label.replace(Regex("[\\r\\n\\u2028\\u2029]"), " ")
+          val source = SpannableStringBuilder(builder, start, end)
+          source.setSpan(linkSpan, 0, source.length, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+          // Only the icon is replaced, so every label grapheme keeps native bidi and line-breaking behavior.
+          val prefix = "\u2068\u2060" + if (inlineIcon.iconUri.isNotEmpty()) "\uFFFC\u2060" else ""
+          val display = prefix + shown + "\u2069"
+          factory.replaceDeferredSpans(start, end, display.length, source)
+          for (span in builder.getSpans(start, end, CharacterStyle::class.java)) {
+            if (builder.getSpanStart(span) >= start && builder.getSpanEnd(span) <= end) builder.removeSpan(span)
+          }
+          builder.replace(start, end, display)
+          end = start + display.length
+          factory.setTextSpan(builder, start, end, blockStyle)
+          builder.setSpan(LinkLabelSpan(shown, source), start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+          builder.setSpan(LinkFontSpan(linkSpan), start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+          if (inlineIcon.iconUri.isNotEmpty()) {
+            builder.setSpan(
+              LinkIconSpan(inlineIcon, linkSpan, blockStyle.fontSize, factory.context, config.style.imageRequestHeaders, iconOnly = true),
+              start + 2,
+              start + 3,
+              SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
+            )
+          }
+          builder.setSpan(linkSpan, start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+          return@renderWithSpan
+        }
         // The link font is applied while measuring, not only while drawing, so the text wraps where it
         // is drawn. Set after the children's spans: their fonts lose to the link's, an enclosing
         // bold or italic set later still applies.

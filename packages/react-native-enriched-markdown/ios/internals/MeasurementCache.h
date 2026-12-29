@@ -169,7 +169,7 @@ template <typename StyleStruct> inline size_t computeStyleFingerprint(const Styl
   for (const auto &variant : s.linkVariants) {
     hashFields(variant.pattern, variant.fontFamily, variant.pill.enabled, variant.pill.label, variant.pill.iconUri,
                variant.pill.paddingHorizontal, variant.pill.paddingVertical, variant.pill.lineHeight,
-               variant.pill.borderWidth, variant.pill.maxWidth, variant.inlineIcon.iconUri);
+               variant.pill.borderWidth, variant.pill.maxWidth, variant.inlineIcon.iconUri, variant.inlineIcon.label);
   }
   hashFields(s.highlight.backgroundColor, s.highlight.color);
 

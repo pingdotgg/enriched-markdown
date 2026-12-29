@@ -36,6 +36,9 @@ NSString *_Nullable linkTitleAtIndex(NSAttributedString *text, NSUInteger index)
   if (index >= text.length)
     return nil;
 #if !TARGET_OS_OSX
+  ENRMLinkLabel *replacement = [text attribute:ENRMLinkLabelAttributeName atIndex:index effectiveRange:NULL];
+  if (replacement)
+    return replacement.label;
   id attachment = [text attribute:NSAttachmentAttributeName atIndex:index effectiveRange:NULL];
   if ([attachment isKindOfClass:ENRMLinkPillAttachment.class])
     return ((ENRMLinkPillAttachment *)attachment).label;

@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.utils.text.view
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.TransactionTooLargeException
 import android.text.Selection
 import android.text.Spannable
@@ -14,6 +15,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.View
 import androidx.appcompat.view.menu.MenuBuilder
+import com.facebook.react.bridge.JavaOnlyMap
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
 import com.swmansion.enriched.markdown.EnrichedMarkdownText
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
@@ -35,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -115,6 +118,60 @@ class SelectionCopyTest {
   private fun clipboardHtml(): String? {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     return clipboard.primaryClip?.getItemAt(0)?.htmlText
+  }
+
+  private fun replacementSelecting(): EnrichedMarkdownText {
+    val map = MarkdownRenderTestSupport.styleMap()
+    (map.getArray("linkVariants")!!.getMap(0) as JavaOnlyMap).putMap(
+      "inlineIcon",
+      JavaOnlyMap.of("iconUri", "missing-icon", "label", "A very long replacement label"),
+    )
+    val rendered =
+      MarkdownRenderTestSupport.render(
+        StyleConfig(map, context, false, 0f),
+        paragraph(link("ref:test", text("authored/path.ts"))),
+      )
+    val view = EnrichedMarkdownText(context)
+    view.setMarkdownStyle(MarkdownRenderTestSupport.exportStyleMap())
+    view.setTextIsSelectable(true)
+    view.text = rendered
+    // Also exercise a selection starting inside the label, after its synthetic icon.
+    Selection.setSelection(view.text as Spannable, 7, rendered.length)
+    return view
+  }
+
+  @Test
+  fun replacementLabelsCopyAuthoredTextAndHtmlThroughTheKeyboardPath() {
+    val view = replacementSelecting()
+    assertTrue(pressCtrlC(view))
+    assertEquals("authored/path.ts", clipboardText())
+    assertTrue(clipboardHtml()!!.contains("authored/path.ts"))
+    assertTrue(clipboardHtml()!!.contains("ref:test"))
+    assertFalse(clipboardHtml()!!.contains("\uFFFC"))
+    assertFalse(clipboardHtml()!!.contains("\u2060"))
+    assertFalse(clipboardHtml()!!.contains("\u2068"))
+    assertFalse(clipboardHtml()!!.contains("\u2069"))
+    assertTrue(view.copySelection(SelectionCopyFormat.MARKDOWN, null))
+    assertEquals("[authored/path.ts](ref:test)", clipboardText())
+  }
+
+  @Test
+  fun replacementLabelsShareAndTranslateOnlyAuthoredText() {
+    val view = replacementSelecting()
+    assertTrue(view.onTextContextMenuItem(android.R.id.shareText))
+    val chooser = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+    val share = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+    assertEquals("authored/path.ts", share.getStringExtra(Intent.EXTRA_TEXT))
+
+    val menu = MenuBuilder(context)
+    val translate = menu.add("Translate").setIntent(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"))
+    assertTrue(view.customSelectionActionModeCallback!!.onActionItemClicked(null, translate))
+    val process = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+    assertEquals("authored/path.ts", process.getStringExtra(Intent.EXTRA_PROCESS_TEXT))
+    assertTrue(process.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false))
+    // Exporting never rewrites the view's active selection or display buffer.
+    assertEquals(7, view.selectionStart)
+    assertTrue(view.text.startsWith("\u2068\u2060\uFFFC\u2060"))
   }
 
   @After

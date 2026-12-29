@@ -106,6 +106,7 @@ interface LinkPillInternal {
 }
 
 interface LinkInlineIconInternal {
+  label: string;
   iconUri: string;
   iconTintColor?: ColorValue;
 }

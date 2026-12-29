@@ -9,6 +9,7 @@ import com.facebook.react.bridge.ReadableMap
 data class LinkInlineIconStyle(
   val iconUri: String,
   val iconTintColor: Int? = null,
+  val label: String = "",
 ) {
   /** Replaces the icon's colors and keeps its alpha. */
   val iconTint: ColorFilter? = iconTintColor?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }
@@ -20,8 +21,9 @@ data class LinkInlineIconStyle(
       parser: StyleParser,
     ): LinkInlineIconStyle? {
       val iconUri = map.getString("iconUri").orEmpty()
-      if (iconUri.isEmpty()) return null
-      return LinkInlineIconStyle(iconUri, parser.parseOptionalColor(map, "iconTintColor"))
+      val label = if (map.hasKey("label")) map.getString("label").orEmpty() else ""
+      if (iconUri.isEmpty() && label.isEmpty()) return null
+      return LinkInlineIconStyle(iconUri, parser.parseOptionalColor(map, "iconTintColor"), label)
     }
   }
 }

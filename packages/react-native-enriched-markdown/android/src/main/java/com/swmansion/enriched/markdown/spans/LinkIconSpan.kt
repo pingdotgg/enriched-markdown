@@ -28,8 +28,9 @@ import kotlin.math.roundToInt
 
 /**
  * Draws a link variant's inline icon in front of the link's first word, which it
- * covers and draws itself. Nothing is inserted into the text, so copy, export and
- * accessibility read the link as it is, and the rest of the link wraps as ordinary text.
+ * covers and draws itself. Ordinary links keep their text; replacement labels instead
+ * use [iconOnly] over a placeholder, with [LinkLabelSpan] retaining the authored text.
+ * The rest of either link wraps as ordinary text.
  */
 class LinkIconSpan(
   private val style: LinkInlineIconStyle,
@@ -37,6 +38,7 @@ class LinkIconSpan(
   private val fontSize: Float,
   context: Context,
   requestHeaders: Map<String, String> = emptyMap(),
+  private val iconOnly: Boolean = false,
 ) : ReplacementSpan() {
   @Volatile
   private var icon: Bitmap? = null
@@ -123,7 +125,7 @@ class LinkIconSpan(
       it.top = min(it.top, min(metrics.top, ascent))
       it.bottom = max(it.bottom, max(metrics.bottom, descent))
     }
-    return ceil(slotWidth + labelPaint.measureText(text, start, end)).toInt()
+    return ceil(slotWidth + (if (iconOnly) 0f else labelPaint.measureText(text, start, end))).toInt()
   }
 
   override fun draw(
@@ -143,7 +145,7 @@ class LinkIconSpan(
     if (labelPaint.bgColor != 0) {
       backgroundPaint.color = labelPaint.bgColor
       // As wide as getSize reports, out to a whole pixel, so it meets the next run's background without a seam.
-      val right = ceil(x + ceil(slotWidth + labelPaint.measureText(text, start, end)))
+      val right = ceil(x + ceil(slotWidth + (if (iconOnly) 0f else labelPaint.measureText(text, start, end))))
       canvas.drawRect(x, top.toFloat(), right, bottom.toFloat(), backgroundPaint)
     }
     // A spoiler conceals text through the paint, which a replacement span's paint never gets.
@@ -163,7 +165,7 @@ class LinkIconSpan(
       iconPaint.alpha = (255 * visibility).roundToInt()
       canvas.drawBitmap(it, null, rect, iconPaint)
     }
-    canvas.drawText(text, start, end, x + slot, baseline, labelPaint)
+    if (!iconOnly) canvas.drawText(text, start, end, x + slot, baseline, labelPaint)
   }
 
   /** Lets an icon that arrives after layout redraw [view], and a failed one reflow it. */

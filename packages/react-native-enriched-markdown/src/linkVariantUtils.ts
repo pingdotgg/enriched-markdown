@@ -96,6 +96,7 @@ export function normalizeLinkInlineIcon(
     );
   }
   return {
+    label: pill ? '' : (style.inlineIcon?.label ?? ''),
     iconUri: pill ? '' : (style.inlineIcon?.iconUri ?? ''),
     iconTintColor: pill ? undefined : style.inlineIcon?.iconTintColor,
   };

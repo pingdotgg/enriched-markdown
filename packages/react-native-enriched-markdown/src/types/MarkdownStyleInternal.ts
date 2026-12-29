@@ -116,6 +116,7 @@ export interface LinkVariantEntryInternal {
 
 export interface LinkInlineIconInternal {
   /** Empty when the variant shows no inline icon. */
+  label: string;
   iconUri: string;
   iconTintColor?: string;
 }

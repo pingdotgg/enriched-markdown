@@ -32,7 +32,7 @@ it('requires an explicit pill opt-in and preserves ordinary link overrides', () 
       borderColor: normalizeColor('transparent'),
       maxWidth: 0,
     },
-    inlineIcon: { iconUri: '', iconTintColor: undefined },
+    inlineIcon: { label: '', iconUri: '', iconTintColor: undefined },
   });
 });
 
@@ -239,6 +239,7 @@ it('passes an inline icon and its tint to native', () => {
     },
   });
   expect(style.linkVariants[0]?.inlineIcon).toEqual({
+    label: '',
     iconUri: 'file:///icon.png',
     iconTintColor: normalizeColor('#abcdef'),
   });
@@ -247,7 +248,7 @@ it('passes an inline icon and its tint to native', () => {
     normalizeWebStyle({
       linkVariants: { '^app:': { inlineIcon: { iconUri: 'icon.png' } } },
     }).linkVariants[0]?.inlineIcon
-  ).toEqual({ iconUri: 'icon.png', iconTintColor: undefined });
+  ).toEqual({ label: '', iconUri: 'icon.png', iconTintColor: undefined });
 });
 
 it.each([true, {}])('drops the inline icon of a pill variant (%s)', (pill) => {
@@ -262,6 +263,7 @@ it.each([true, {}])('drops the inline icon of a pill variant (%s)', (pill) => {
   });
   expect(style.linkVariants[0]?.pill.enabled).toBe(true);
   expect(style.linkVariants[0]?.inlineIcon).toEqual({
+    label: '',
     iconUri: '',
     iconTintColor: undefined,
   });
@@ -288,4 +290,16 @@ it('tells apart sub-styles with as many keys but different ones', () => {
       ['link']
     )
   ).toBe(false);
+});
+
+it('normalizes wrapping replacement labels without enabling an atomic pill', () => {
+  const label =
+    'InternationalizationConfigurationWithoutWordBreaks.generated.ts';
+  for (const normalize of [normalizeMarkdownStyle, normalizeWebStyle]) {
+    const variant = normalize({
+      linkVariants: { '^file:': { inlineIcon: { iconUri: '', label } } },
+    }).linkVariants[0];
+    expect(variant?.inlineIcon).toMatchObject({ label, iconUri: '' });
+    expect(variant?.pill.enabled).toBe(false);
+  }
 });
