@@ -33,6 +33,7 @@ import type {
   StreamingConfig as SharedStreamingConfig,
   StreamingFade,
   StreamingGradient as SharedStreamingGradient,
+  TextHighlight as SharedTextHighlight,
 } from './sharedTextProps';
 
 // Defined apart so code shared with web can import them: under a `.web`
@@ -70,27 +71,7 @@ export type StreamingGradient<Color = ColorValue> =
   SharedStreamingGradient<Color>;
 
 /** A range of the rendered text painted behind its glyphs. */
-export interface TextHighlight {
-  /** UTF-16 offset in the rendered text where the highlight starts. */
-  start: number;
-  /** UTF-16 offset where the highlight ends (exclusive). */
-  end: number;
-  /**
-   * Fill color. Use a translucent color, so the text selection shows
-   * through. `PlatformColor` and `DynamicColorIOS` are not supported.
-   */
-  color: ColorValue;
-  /**
-   * Corner radius of each line's box.
-   * @default 0
-   */
-  borderRadius?: number;
-  /**
-   * Space added around each line's box.
-   * @default 0
-   */
-  padding?: number;
-}
+export type TextHighlight = SharedTextHighlight<ColorValue>;
 
 export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
   /**

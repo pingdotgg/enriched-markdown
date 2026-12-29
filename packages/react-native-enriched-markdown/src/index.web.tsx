@@ -60,7 +60,7 @@ export type {
 } from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/linkPill';
 export type { LinkRecognition } from './types/linkRecognition';
-export type { TextHighlight } from './types/MarkdownTextProps';
+export type { TextHighlight } from './types/sharedTextProps';
 export type {
   TextPressEvent,
   RenderedTextBlock,
