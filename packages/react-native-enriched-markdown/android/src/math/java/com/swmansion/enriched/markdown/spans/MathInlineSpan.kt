@@ -15,6 +15,7 @@ import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class MathInlineSpan(
@@ -36,8 +37,11 @@ class MathInlineSpan(
   private var cachedHeight = 0
   private var mathAscent = 0f
   private var renderFailed = false
+  private var drawFailed = false
 
   private var fallbackText: String? = null
+
+  private val source get() = "\$" + latex + "\$"
 
   override fun accessibilityLabel(labels: AccessibilityLabels): String = labels.mathLabel(latex)
 
@@ -54,12 +58,12 @@ class MathInlineSpan(
       renderer = prepared
     } catch (e: Exception) {
       renderFailed = true
-      fallbackText = "\$" + latex + "\$"
+      fallbackText = source
       onLatexError?.report(latex, e.message, false)
     }
   }
 
-  // A formula that fails to draw is reported and left blank: its line was already measured with it.
+  // A formula that fails to draw is reported and shows its source in the box its line was measured with.
   private fun bitmap(): Bitmap? {
     cachedBitmap?.let { return it }
     val prepared = renderer ?: return null
@@ -71,6 +75,7 @@ class MathInlineSpan(
     } catch (e: Exception) {
       renderer = null
       renderFailed = true
+      drawFailed = true
       onLatexError?.report(latex, e.message, false)
       null
     }
@@ -134,6 +139,13 @@ class MathInlineSpan(
       paint.alpha = (originalAlpha * visibility).roundToInt()
       canvas.drawBitmap(bitmap, x, bitmapY, paint)
       paint.alpha = originalAlpha
+      return
+    }
+
+    if (drawFailed) {
+      val sourcePaint = Paint(paint).apply { color = colorWithAlpha(textColor, visibility) }
+      sourcePaint.textSize *= min(1f, cachedWidth / sourcePaint.measureText(source))
+      canvas.drawText(source, x, y.toFloat(), sourcePaint)
       return
     }
 
