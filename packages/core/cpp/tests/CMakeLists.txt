@@ -64,8 +64,8 @@ endfunction()
 # --- Core libraries under test ---------------------------------------------
 
 file(GLOB REPAIR_SOURCES CONFIGURE_DEPENDS "${CPP_ROOT}/repair/*.cpp")
-add_library(enriched_markdown_repair STATIC ${REPAIR_SOURCES})
-target_include_directories(enriched_markdown_repair PUBLIC "${CPP_ROOT}/repair")
+add_library(enriched_markdown_repair STATIC ${REPAIR_SOURCES} "${CPP_ROOT}/parser/BlockKinds.cpp")
+target_include_directories(enriched_markdown_repair PUBLIC "${CPP_ROOT}/repair" "${CPP_ROOT}/parser")
 target_compile_options(enriched_markdown_repair PRIVATE -Wall -Wextra -Wpedantic)
 
 file(GLOB LATEX_SOURCES CONFIGURE_DEPENDS "${CPP_ROOT}/latex/*.cpp")
@@ -109,6 +109,9 @@ if(EXISTS "${HIGHLIGHT_VENDOR}/grammars/.stamp" AND NODE_EXECUTABLE)
   set(HIGHLIGHT_REGISTRY_INPUTS "${HIGHLIGHT_VENDOR}/grammars/.stamp" "${CPP_ROOT}/../../../vendor/gen-registry.mjs")
   foreach(lang ${HIGHLIGHT_LANGUAGES})
     list(APPEND HIGHLIGHT_REGISTRY_INPUTS "${HIGHLIGHT_VENDOR}/grammars/${lang}/highlights.scm")
+    if(EXISTS "${HIGHLIGHT_VENDOR}/grammars/${lang}/locals.scm")
+      list(APPEND HIGHLIGHT_REGISTRY_INPUTS "${HIGHLIGHT_VENDOR}/grammars/${lang}/locals.scm")
+    endif()
   endforeach()
   # Regenerate the registry when the vendored grammars change.
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HIGHLIGHT_REGISTRY_INPUTS})

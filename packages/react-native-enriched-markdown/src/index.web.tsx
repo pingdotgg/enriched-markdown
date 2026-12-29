@@ -3,6 +3,8 @@ export { EnrichedMarkdownTextInput } from './EnrichedMarkdownTextInput.web';
 export { createMarkdownStream } from './markdownStream';
 export { registerKaTeX } from './web/katex';
 export type { KaTeXInstance } from './web/katex';
+export { configureCodeHighlight } from './web/codeHighlight';
+export type { CodeHighlightConfig } from './web/codeHighlight';
 export type { MarkdownStream } from './markdownStream';
 export type {
   CaretRect,
@@ -58,7 +60,14 @@ export type {
 } from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/linkPill';
 export type { LinkRecognition } from './types/linkRecognition';
-export type { TextPressEvent } from './types/events';
+export type { TextHighlight } from './types/sharedTextProps';
+export type {
+  TextPressEvent,
+  RenderedTextBlock,
+  RenderedTextChangeEvent,
+  HighlightRect,
+  HighlightLayoutEvent,
+} from './types/events';
 export type { HeadingStyle } from './types/MarkdownTextInputStyle';
 export type {
   LinkContextMenuItem,

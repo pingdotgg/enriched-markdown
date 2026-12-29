@@ -46,6 +46,8 @@ object SegmentHeightMeasurer {
     mathHeightForIndex: (Int) -> Float,
     wrapCursor: CodeBlockWrapCursor? = null,
     slotMeasurer: BlockSlotMeasurer? = null,
+    // The view's table cells from its earlier measures (see TableContainerView.MeasuredCells).
+    tableCells: TableContainerView.MeasuredCells? = null,
   ): StackMeasurement =
     measure(
       segments,
@@ -61,6 +63,7 @@ object SegmentHeightMeasurer {
       originXPx = 0f,
       originYPx = 0f,
       nested = false,
+      tableCells = tableCells,
     )
 
   /** A stack nested inside a quote: no quote margins (the parent's padding separates them). */
@@ -80,6 +83,7 @@ object SegmentHeightMeasurer {
     originXPx: Float = 0f,
     originYPx: Float = 0f,
     quoteRightToLeft: Boolean? = null,
+    tableCells: TableContainerView.MeasuredCells? = null,
   ): Float =
     measure(
       segments,
@@ -96,6 +100,7 @@ object SegmentHeightMeasurer {
       originYPx,
       nested = true,
       quoteRightToLeft = quoteRightToLeft,
+      tableCells = tableCells,
     ).heightPx
 
   private fun measure(
@@ -113,6 +118,7 @@ object SegmentHeightMeasurer {
     originYPx: Float,
     nested: Boolean,
     quoteRightToLeft: Boolean? = null,
+    tableCells: TableContainerView.MeasuredCells? = null,
   ): StackMeasurement {
     val widthPx = ceil(contentWidthPx).toInt().coerceAtLeast(1)
     val lastIndex = segments.lastIndex
@@ -139,7 +145,7 @@ object SegmentHeightMeasurer {
 
         is RenderedSegment.Table -> {
           totalHeightPx += style.tableStyle.marginTop.toInt()
-          totalHeightPx += TableContainerView.measureTableNodeHeight(segment.node, style, context)
+          totalHeightPx += TableContainerView.measureTableNodeHeight(segment.node, style, context, tableCells)
           maxContentWidthPx = contentWidthPx
           if (includeBottomMargin) {
             totalHeightPx += style.tableStyle.marginBottom.toInt()
@@ -186,6 +192,7 @@ object SegmentHeightMeasurer {
               originXPx,
               originYPx + totalHeightPx,
               quoteRightToLeft,
+              tableCells,
             )
           maxContentWidthPx = contentWidthPx
           if (!nested && includeBottomMargin) totalHeightPx += style.blockquoteStyle.marginBottom.toInt()

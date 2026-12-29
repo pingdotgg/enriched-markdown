@@ -9,9 +9,9 @@ import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.appcompat.widget.AppCompatTextView
-import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.highlight.TextHighlightHost
 import com.swmansion.enriched.markdown.highlight.TextHighlightPainter
+import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.TextBackgroundDrawer
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
