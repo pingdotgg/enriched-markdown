@@ -42,21 +42,19 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   HeadingStyle style = [self styleForLevel:level];
   [context setBlockStyle:BlockTypeHeading font:style.font color:style.color headingLevel:level];
 
-  NSUInteger start = output.length;
-  NSUInteger contentStart = start;
-
-  // Spacing at the very start of the document requires a spacer character (index 0 check)
-  if (start == 0) {
-    NSUInteger offset = applyBlockSpacingBefore(output, 0, style.marginTop);
-    contentStart += offset;
-    start += offset;
-  }
+  // Before the children: the links and images they register keep the positions they are rendered at.
+  NSUInteger blockStart = output.length;
+  NSUInteger start = blockStart + applyBlockSpacingBefore(output, blockStart, style.marginTop);
 
   [_rendererFactory renderChildrenOfNode:node into:output context:context];
 
   NSRange range = NSMakeRange(start, output.length - start);
-  if (range.length == 0)
+  if (range.length == 0) {
+    if (blockStart > 0) {
+      [output deleteCharactersInRange:NSMakeRange(blockStart, start - blockStart)];
+    }
     return;
+  }
 
   NSString *headingText = ENRMStringByExpandingLinkPills([output attributedSubstringFromRange:range]);
 
@@ -67,14 +65,6 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   applyBaselineOffset(output, range);
   applyTextAlignment(output, range, style.textAlign);
 
-  // Skip marginTop for the first block — already handled by applyBlockSpacingBefore above
-  if (contentStart != 1) {
-    NSUInteger inserted = applyBlockSpacingBefore(output, range.location, style.marginTop);
-    start += inserted;
-    range.location += inserted;
-  }
-
-  // Register heading for accessibility, after the spacer has shifted its text
   [context registerHeadingRange:range level:level text:headingText];
   applyParagraphSpacingAfter(output, start, style.marginBottom);
 }

@@ -32,6 +32,20 @@
   XCTAssertEqualObjects([text.string substringWithRange:range], @"Heading");
 }
 
+- (void)testRegisteredLinkRangeCoversTheLinkInAHeadingNotTheSpacer
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setH2MarginTop:16];
+  RenderContext *context = [[RenderContext alloc] init];
+
+  NSAttributedString *text = [self renderMarkdown:@"intro\n\n## [Link](https://example.com)"
+                                           config:config
+                                          context:context];
+
+  XCTAssertEqual(context.linkRanges.count, 1u);
+  XCTAssertEqualObjects([text.string substringWithRange:context.linkRanges.firstObject.rangeValue], @"Link");
+}
+
 - (void)testHeadingMarginTopIsAddedToThePreviousBlocksMarginBottom
 {
   StyleConfig *config = [[StyleConfig alloc] init];
