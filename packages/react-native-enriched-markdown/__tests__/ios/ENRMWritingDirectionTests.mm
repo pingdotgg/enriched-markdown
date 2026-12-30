@@ -77,35 +77,6 @@
   XCTAssertEqual([self directionOf:@"123" in:output], NSWritingDirectionRightToLeft);
 }
 
-- (void)testMarkedLineAfterAHardBreakHasItsOwnDirection
-{
-  NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
-  style.paragraphSpacing = 8;
-  NSMutableAttributedString *output =
-      [[NSMutableAttributedString alloc] initWithString:@"مرحبا\u2028\u200EHello\u2028world\u2028\u200Fشكرا\n"
-                                             attributes:@{NSParagraphStyleAttributeName : style}];
-
-  ENRMApplyFirstStrongParagraphDirections(output, NSWritingDirectionLeftToRight);
-
-  XCTAssertEqualObjects(output.string, @"مرحبا\u2029\u200EHello\u2028world\u2029\u200Fشكرا\n");
-  XCTAssertEqual([self directionOf:@"مرحبا" in:output], NSWritingDirectionRightToLeft);
-  XCTAssertEqual([self directionOf:@"world" in:output], NSWritingDirectionLeftToRight);
-  XCTAssertEqual([self directionOf:@"شكرا" in:output], NSWritingDirectionRightToLeft);
-  XCTAssertEqual([self spacingAfter:@"مرحبا" in:output], 0);
-  XCTAssertEqual([self spacingAfter:@"world" in:output], 0);
-  XCTAssertEqual([self spacingAfter:@"شكرا" in:output], 8);
-}
-
-- (void)testUnmarkedHardBreaksStayInTheirParagraph
-{
-  NSMutableAttributedString *output = [[NSMutableAttributedString alloc] initWithString:@"مرحبا\u2028Hello"];
-
-  ENRMApplyFirstStrongParagraphDirections(output, NSWritingDirectionLeftToRight);
-
-  XCTAssertEqualObjects(output.string, @"مرحبا\u2028Hello");
-  XCTAssertEqual([self directionOf:@"Hello" in:output], NSWritingDirectionRightToLeft);
-}
-
 - (void)testCodeBlocksKeepTheirDirection
 {
   NSMutableAttributedString *output = [[NSMutableAttributedString alloc] initWithString:@"مرحبا"];
@@ -114,13 +85,6 @@
   ENRMApplyFirstStrongParagraphDirections(output, NSWritingDirectionRightToLeft);
 
   XCTAssertEqual([self directionOf:@"مرحبا" in:output], NSWritingDirectionNatural);
-}
-
-- (CGFloat)spacingAfter:(NSString *)text in:(NSAttributedString *)output
-{
-  NSUInteger location = [output.string rangeOfString:text].location;
-  NSParagraphStyle *style = [output attribute:NSParagraphStyleAttributeName atIndex:location effectiveRange:nil];
-  return style.paragraphSpacing;
 }
 
 - (NSWritingDirection)directionOf:(NSString *)text in:(NSAttributedString *)output

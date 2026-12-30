@@ -39,10 +39,11 @@ object MarkdownExtractor {
     val isFullSelection = start == 0 && end >= textView.text.length - 1
     if (isFullSelection && textView is EnrichedMarkdownText) {
       val original = textView.currentMarkdown
-      if (original.isNotEmpty()) return original
+      if (original.isNotEmpty()) return original.withoutLineMarks()
     }
 
-    return extractFromSpannable(spannable, start, end)
+    val selected = spannable.selectionWithoutLineMarks(start, end)
+    return extractFromSpannable(selected, 0, selected.length)
   }
 
   /** Extracts markdown from a Spannable within a given range. */

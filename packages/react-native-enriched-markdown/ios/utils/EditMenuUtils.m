@@ -1,4 +1,5 @@
 #import "EditMenuUtils.h"
+#import "ENRMLineMarks.h"
 #import "PasteboardUtils.h"
 #import "StyleConfig.h"
 #include <TargetConditionals.h>
@@ -126,7 +127,7 @@ UIMenu *buildEditMenuForSelection(NSAttributedString *attributedText, NSRange ra
                                   ENRMSelectionMenuConfig selectionMenuConfig,
                                   ENRMSelectionCopyHandler _Nullable onSelectionCopy) API_AVAILABLE(ios(16.0))
 {
-  NSAttributedString *selectedText = [attributedText attributedSubstringFromRange:range];
+  NSAttributedString *selectedText = ENRMSelectionWithoutLineMarks(attributedText, range);
   NSString *markdown = markdownForRange(attributedText, range, cachedMarkdown);
   NSArray<NSString *> *imageURLs = imageURLsInRange(attributedText, range);
 

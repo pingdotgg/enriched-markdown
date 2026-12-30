@@ -1,5 +1,6 @@
 #import "PasteboardUtils.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMLineMarks.h"
 #import "ENRMLinkPillText.h"
 #import "ENRMTextLinkAttributes.h"
 #import "HTMLGenerator.h"
@@ -160,7 +161,7 @@ NSString *_Nullable markdownForRange(NSAttributedString *attributedText, NSRange
   // Full selection: use cached markdown directly
   BOOL isFullSelection = (range.location == 0 && range.length >= attributedText.length - 1);
   if (isFullSelection) {
-    return cachedMarkdown;
+    return ENRMStringWithoutLineMarks(cachedMarkdown);
   }
 
   // Partial selection: reverse-engineer from attributes

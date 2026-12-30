@@ -26,6 +26,7 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.link
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
+import com.swmansion.enriched.markdown.utils.text.conversion.selectionWithoutLineMarks
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -342,6 +343,24 @@ class SelectionCopyTest {
     assertEquals(listOf(Copy("world", SelectionCopyFormat.PLAIN, 6, 11)), copies)
     assertEquals("world", clipboardText())
     assertNull(clipboardHtml())
+  }
+
+  @Test
+  fun copyLeavesOutTheMarksThatGiveLinesADirection() {
+    val rtl = "\u200F\u200E\u200F"
+    val ltr = "\u200E\u200F\u200E"
+    val content = "${rtl}\u0645\u0631\u062D\u0628\u0627\n${ltr}npm test\n\u200Eauthored"
+    val source = "\u0645\u0631\u062D\u0628\u0627\nnpm test\n\u200Eauthored"
+
+    assertEquals(source, content.selectionWithoutLineMarks(0, content.length).toString())
+    val insideMark = content.indexOf(ltr) + 1
+    assertEquals("npm test", content.selectionWithoutLineMarks(insideMark, content.indexOf("\n\u200Eauthored")).toString())
+
+    val view = EnrichedMarkdownInternalText(context)
+    view.setText(content, android.widget.TextView.BufferType.SPANNABLE)
+    Selection.setSelection(view.text as Spannable, 0, content.length)
+    assertTrue(view.copySelection(SelectionCopyFormat.PLAIN, null))
+    assertEquals(source, clipboardText())
   }
 
   @Test
