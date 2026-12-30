@@ -88,8 +88,8 @@ static NSString *const kLeftToRightLine = @"\u200E\u200F\u200E";
 {
   ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
   flags.hardSoftBreaks = YES;
-  NSString *markdown = [NSString
-      stringWithFormat:@"%@مرحبا\n%@npm test\nplain\n**%@شكرا**", kRightToLeftLine, kLeftToRightLine, kRightToLeftLine];
+  NSString *markdown = [NSString stringWithFormat:@"%@مرحبا\n%@npm test\nplain\n**%@شكرا**\n\nnext block",
+                                                  kRightToLeftLine, kLeftToRightLine, kRightToLeftLine];
   StyleConfig *config = [[StyleConfig alloc] init];
   [config setParagraphMarginBottom:8];
   MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown flags:flags isGFM:YES];
