@@ -208,14 +208,16 @@ fun TextView.copySelection(
   return true
 }
 
-// At either end, the selection may have cut the number off.
-private val NUMBER_ISOLATE = Regex("\u2066(?=[0-9+\u2212(\\\\-]|\\z)|(?<=[0-9Z]|\\A)\u2069")
+// A pair around a number, or the half a selection that cut the number off left, in HTML next to a tag.
+private const val NUMBER = "[0-9 \\u00a0\\u202f\\u2010\\u2011\\u2212+()\\\\.,:TZ-]"
+private val NUMBER_ISOLATE =
+  Regex("\\u2066($NUMBER{1,128})\\u2069|(?:(?<=>)|\\A)($NUMBER{0,128})\\u2069|\\u2066($NUMBER{0,128})(?=<|\\z)")
 
 /**
  * The text without the invisible U+2066/U+2069 an app puts around a number to keep it in order in
  * right-to-left prose, so a copied number is only its own characters. Other isolates stay.
  */
-internal fun String.withoutNumberIsolates(): String = replace(NUMBER_ISOLATE, "")
+internal fun String.withoutNumberIsolates(): String = replace(NUMBER_ISOLATE, "\$1\$2\$3")
 
 /** The clipboard service throws on a clip over the binder limit, so a large selection can fail. */
 private fun TextView.writeClip(clip: ClipData): Boolean {

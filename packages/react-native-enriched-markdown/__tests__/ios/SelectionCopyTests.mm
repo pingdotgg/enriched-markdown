@@ -106,6 +106,8 @@ static void ENRMPerform(UIAction *action)
   if ([markdown isKindOfClass:[NSData class]])
     markdown = [[NSString alloc] initWithData:markdown encoding:NSUTF8StringEncoding];
   XCTAssertEqualObjects(markdown, @"**-1**");
+  XCTAssertEqualObjects(ENRMStringWithoutNumberIsolates(@"\u2066(hello)\u2069 \u2066item1\u2069"),
+                        @"\u2066(hello)\u2069 \u2066item1\u2069");
   // The number without the end of its isolate.
   XCTAssertEqualObjects(ENRMStringWithoutNumberIsolates(@"\u2066-1"), @"-1");
 }

@@ -135,6 +135,8 @@ class SelectionCopyTest {
     assertEquals(copied, clipboardText())
     assertFalse(clipboardHtml()!!, clipboardHtml()!!.contains("\u2066-"))
 
+    assertEquals("\u2066(hello)\u2069", "\u2066(hello)\u2069".withoutNumberIsolates())
+    assertEquals("\u2066item1\u2069", "\u2066item1\u2069".withoutNumberIsolates())
     // The number without the end of its isolate, and the end alone.
     assertEquals("-1", "\u2066-1".withoutNumberIsolates())
     assertEquals(" x", "\u2069 x".withoutNumberIsolates())

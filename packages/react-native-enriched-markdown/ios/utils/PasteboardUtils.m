@@ -87,28 +87,18 @@ void copyItemsToPasteboard(NSDictionary<NSString *, id> *items)
 #endif
 }
 
+// A pair around a number, or the half left by a selection that cut the number off.
 static NSRegularExpression *ENRMNumberIsolateRegex(void)
 {
   static NSRegularExpression *regex;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
-    // At either end, the selection may have cut the number off.
-    regex =
-        [NSRegularExpression regularExpressionWithPattern:@"\\u2066(?=[0-9+\\u2212(\\\\-]|\\z)|(?<=[0-9Z]|\\A)\\u2069"
-                                                  options:0
-                                                    error:NULL];
+    NSString *number = @"[0-9 \\u00a0\\u202f\\u2010\\u2011\\u2212+()\\\\.,:TZ-]";
+    NSString *pattern = [NSString
+        stringWithFormat:@"\\u2066%@{1,128}\\u2069|\\A%@{0,128}\\u2069|\\u2066%@{0,128}\\z", number, number, number];
+    regex = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:NULL];
   });
   return regex;
-}
-
-NSString *_Nullable ENRMStringWithoutNumberIsolates(NSString *_Nullable text)
-{
-  if (text.length == 0)
-    return text;
-  return [ENRMNumberIsolateRegex() stringByReplacingMatchesInString:text
-                                                            options:0
-                                                              range:NSMakeRange(0, text.length)
-                                                       withTemplate:@""];
 }
 
 NSAttributedString *ENRMAttributedStringWithoutNumberIsolates(NSAttributedString *text)
@@ -120,9 +110,20 @@ NSAttributedString *ENRMAttributedStringWithoutNumberIsolates(NSAttributedString
     return text;
   NSMutableAttributedString *result = [text mutableCopy];
   for (NSTextCheckingResult *match in matches.reverseObjectEnumerator) {
-    [result deleteCharactersInRange:match.range];
+    for (NSUInteger end = NSMaxRange(match.range); end > match.range.location; end--) {
+      unichar character = [text.string characterAtIndex:end - 1];
+      if (character == 0x2066 || character == 0x2069)
+        [result deleteCharactersInRange:NSMakeRange(end - 1, 1)];
+    }
   }
   return result;
+}
+
+NSString *_Nullable ENRMStringWithoutNumberIsolates(NSString *_Nullable text)
+{
+  if (text.length == 0)
+    return text;
+  return ENRMAttributedStringWithoutNumberIsolates([[NSAttributedString alloc] initWithString:text]).string;
 }
 
 /// Plain text with each link as `[label](url)`, for `copyLinksAs: 'markdown'`. Only what would break the link is
