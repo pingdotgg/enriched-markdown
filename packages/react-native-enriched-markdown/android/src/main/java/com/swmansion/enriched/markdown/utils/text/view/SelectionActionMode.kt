@@ -21,6 +21,7 @@ import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
 import com.swmansion.enriched.markdown.utils.text.conversion.HTMLGenerator
 import com.swmansion.enriched.markdown.utils.text.conversion.MarkdownExtractor
+import com.swmansion.enriched.markdown.utils.text.conversion.selectionWithoutLineMarks
 
 private const val MENU_ITEM_COPY_MARKDOWN = 1000
 private const val MENU_ITEM_COPY_IMAGE_URL = 1001
@@ -228,7 +229,7 @@ private fun TextView.copyWithHTML(
   if (start < 0 || start >= end) return null
 
   val spannable = text as? Spannable ?: return null
-  val selectedText = spannable.subSequence(start, end)
+  val selectedText: CharSequence = spannable.selectionWithoutLineMarks(start, end)
   val plainText =
     if ((this as? AccessibleMarkdownTextView)?.copiesLinksAsMarkdown == true && selectedText is Spanned) {
       plainTextWithMarkdownLinks(selectedText)

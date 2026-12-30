@@ -216,6 +216,17 @@ void applyParagraphSpacingAfter(NSMutableAttributedString *output, NSUInteger st
   [output addAttribute:NSParagraphStyleAttributeName value:style range:range];
 }
 
+void ENRMKeepSpacingBelowLastLine(NSMutableAttributedString *output, NSUInteger start)
+{
+  NSRange last = [output.string paragraphRangeForRange:NSMakeRange(output.length - 1, 0)];
+  if (last.location <= start) {
+    return;
+  }
+  NSMutableParagraphStyle *style = getOrCreateParagraphStyle(output, start);
+  style.paragraphSpacing = 0;
+  [output addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(start, last.location - start)];
+}
+
 NSUInteger applyParagraphSpacingBefore(NSMutableAttributedString *output, NSRange range, CGFloat marginTop)
 {
   if (marginTop <= 0 || range.location == 0)

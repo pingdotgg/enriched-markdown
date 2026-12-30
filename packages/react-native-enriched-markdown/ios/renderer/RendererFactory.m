@@ -4,6 +4,7 @@
 #import "CodeBlockRenderer.h"
 #import "CodeRenderer.h"
 #import "ENRMImageRenderer.h"
+#import "ENRMLineMarks.h"
 #import "EmphasisRenderer.h"
 
 #import "ENRMFeatureFlags.h"
@@ -142,9 +143,16 @@
                         into:(NSMutableAttributedString *)output
                      context:(RenderContext *)context
 {
+  NSUInteger index = 0;
   for (MarkdownASTNode *child in node.children) {
+    index++;
     if (child.type == MarkdownNodeTypeLineBreak) {
-      NSAttributedString *lineBreak = [[NSAttributedString alloc] initWithString:@"\u2028"
+      // TextKit has one direction per paragraph, so a line with its own direction is a paragraph.
+      BOOL separates = index < node.children.count && ENRMOpensWithLineMark(node.children[index]);
+      if (separates) {
+        context.separatedLines = YES;
+      }
+      NSAttributedString *lineBreak = [[NSAttributedString alloc] initWithString:separates ? @"\u2029" : @"\u2028"
                                                                       attributes:[context getTextAttributes]];
       [output appendAttributedString:lineBreak];
       continue;

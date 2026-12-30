@@ -63,6 +63,8 @@ typedef NS_ENUM(NSInteger, ListType) { ListTypeUnordered, ListTypeOrdered };
 // with font scaling off.
 @property (nonatomic, assign) CGFloat fontScale;
 @property (nonatomic, readonly) CGFloat effectiveFontScale;
+// Set when a hard break became a paragraph separator, so the line after it can have its own direction.
+@property (nonatomic, assign) BOOL separatedLines;
 @property (nonatomic, assign) NSInteger taskItemCount;
 @property (nonatomic, strong) NSMutableArray<id<ENRMLatexErrorReporting>> *mathReporters;
 

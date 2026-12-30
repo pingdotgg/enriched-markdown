@@ -14,12 +14,14 @@ import kotlin.math.min
 /** Marks inline code; [TextBackgroundDrawer] draws its background from the text's layout. */
 class CodeBackgroundSpan(
   private val styleConfig: StyleConfig,
-  density: Float = 1f,
 ) {
   companion object {
-    private const val CORNER_RADIUS_DP = 4.0f
-    private const val PADDING_H_DP = 2.0f
+    private const val CORNER_RADIUS = 6.0f
     private const val BORDER_WIDTH = 1.0f
+    private const val R = CORNER_RADIUS
+    private val ROUND_BOTH = floatArrayOf(R, R, R, R, R, R, R, R)
+    private val ROUND_LEFT = floatArrayOf(R, R, 0f, 0f, 0f, 0f, R, R)
+    private val ROUND_RIGHT = floatArrayOf(0f, 0f, R, R, R, R, 0f, 0f)
     private val ROUND_NONE = FloatArray(8)
 
     private val sharedBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -31,12 +33,6 @@ class CodeBackgroundSpan(
         strokeCap = Paint.Cap.ROUND
       }
   }
-
-  private val cornerRadius = CORNER_RADIUS_DP * density
-  private val paddingH = PADDING_H_DP * density
-  private val roundBoth = FloatArray(8) { cornerRadius }
-  private val roundLeft = floatArrayOf(cornerRadius, cornerRadius, 0f, 0f, 0f, 0f, cornerRadius, cornerRadius)
-  private val roundRight = floatArrayOf(0f, 0f, cornerRadius, cornerRadius, cornerRadius, cornerRadius, 0f, 0f)
 
   // Reusable drawing objects per instance
   private val rect = RectF()
@@ -76,13 +72,7 @@ class CodeBackgroundSpan(
       val isLast = rangeEnd <= lineEnd
       val startX = drawer.x(layout, line, lineStart, lineEnd, if (isFirst) rangeStart else lineStart)
       val endX = drawer.x(layout, line, lineStart, lineEnd, if (isLast) rangeEnd else lineEnd)
-      // A right-to-left line starts on the right, so the span's first fragment is closed there.
-      val closedLeft = if (rightToLeft) isLast else isFirst
-      val closedRight = if (rightToLeft) isFirst else isLast
-      // Closed ends stand paddingH off the text, within the line.
-      val boxLeft = min(startX, endX).let { if (closedLeft) max(0f, it - paddingH) else it }
-      val boxRight = max(startX, endX).let { if (closedRight) min(layout.width.toFloat(), it + paddingH) else it }
-      rect.set(boxLeft, top.toFloat(), boxRight, bottom.toFloat())
+      rect.set(min(startX, endX), top.toFloat(), max(startX, endX), bottom.toFloat())
 
       // A streaming effect's characters take their box with them, as does a revealing spoiler.
       val visibility = streamingVisibility(text, max(rangeStart, lineStart), min(rangeEnd, lineEnd)) * spoilerVisibility
@@ -90,7 +80,8 @@ class CodeBackgroundSpan(
       val codeStyle = styleConfig.codeStyle
       sharedBackgroundPaint.color = codeStyle.backgroundColor.withVisibility(visibility)
       sharedBorderPaint.color = codeStyle.borderColor.withVisibility(visibility)
-      drawShapes(canvas, closedLeft, closedRight)
+      // A right-to-left line starts on the right, so the span's first fragment is closed there.
+      if (rightToLeft) drawShapes(canvas, isLast, isFirst) else drawShapes(canvas, isFirst, isLast)
     }
 
     val pills = if (styleConfig.hasLinkPills) text.getSpans(spanStart, spanEnd, LinkPillSpan::class.java) else emptyArray()
@@ -135,7 +126,7 @@ class CodeBackgroundSpan(
     closedLeft: Boolean,
     closedRight: Boolean,
   ) {
-    val r = cornerRadius
+    val r = CORNER_RADIUS
     path.reset()
 
     if (closedLeft) {
@@ -165,9 +156,9 @@ class CodeBackgroundSpan(
     closedLeft: Boolean,
     closedRight: Boolean,
   ) = when {
-    closedLeft && closedRight -> roundBoth
-    closedLeft -> roundLeft
-    closedRight -> roundRight
+    closedLeft && closedRight -> ROUND_BOTH
+    closedLeft -> ROUND_LEFT
+    closedRight -> ROUND_RIGHT
     else -> ROUND_NONE
   }
 

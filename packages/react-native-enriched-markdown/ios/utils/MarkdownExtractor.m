@@ -4,6 +4,7 @@
 #import "CodeBackground.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMLineMarks.h"
 #import "ENRMLinkPillText.h"
 #import "ENRMTextLinkAttributes.h"
 #import "ENRMUIKit.h"
@@ -143,6 +144,11 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
   }
 
   range.length = MIN(range.length, attributedText.length - range.location);
+  attributedText = ENRMSelectionWithoutLineMarks(attributedText, range);
+  range = NSMakeRange(0, attributedText.length);
+  if (range.length == 0) {
+    return nil;
+  }
   attributedText = ENRMAttributedStringByExpandingLinkPills(attributedText, &range);
 
   NSMutableString *result = [NSMutableString string];

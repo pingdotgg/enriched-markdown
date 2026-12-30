@@ -8,6 +8,7 @@
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/EditMenuUtils.h"
 #import "../../ios/utils/MarkdownASTSerializer.h"
+#import "../../ios/utils/ParagraphStyleUtils.h"
 #import "../../ios/utils/PasteboardUtils.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
@@ -78,6 +79,63 @@ static void ENRMPerform(UIAction *action)
 {
   UIActionHandler handler = [action valueForKey:@"handler"];
   handler(action);
+}
+
+static NSString *const kRightToLeftLine = @"\u200F\u200E\u200F";
+static NSString *const kLeftToRightLine = @"\u200E\u200F\u200E";
+
+- (NSMutableAttributedString *)renderedLines
+{
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  flags.hardSoftBreaks = YES;
+  NSString *markdown = [NSString stringWithFormat:@"%@مرحبا\n%@npm test\nplain\n**%@شكرا**\n\nnext block",
+                                                  kRightToLeftLine, kLeftToRightLine, kRightToLeftLine];
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setParagraphMarginBottom:8];
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown flags:flags isGFM:YES];
+  return ENRMRenderASTNodes(ast.children, config, YES, YES, 0, NSLineBreakStrategyStandard, 0).attributedText;
+}
+
+- (NSParagraphStyle *)styleOf:(NSString *)text in:(NSAttributedString *)output
+{
+  return [output attribute:NSParagraphStyleAttributeName
+                   atIndex:[output.string rangeOfString:text].location
+            effectiveRange:nil];
+}
+
+- (void)testMarkedLinesHaveTheirOwnDirectionAndNoMarginBetweenThem
+{
+  NSMutableAttributedString *output = [self renderedLines];
+  ENRMApplyFirstStrongParagraphDirections(output, NSWritingDirectionLeftToRight);
+
+  XCTAssertEqual([self styleOf:@"مرحبا" in:output].baseWritingDirection, NSWritingDirectionRightToLeft);
+  XCTAssertEqual([self styleOf:@"npm" in:output].baseWritingDirection, NSWritingDirectionLeftToRight);
+  XCTAssertEqual([self styleOf:@"plain" in:output].baseWritingDirection, NSWritingDirectionLeftToRight);
+  XCTAssertEqual([self styleOf:@"شكرا" in:output].baseWritingDirection, NSWritingDirectionRightToLeft);
+  XCTAssertTrue([output.string containsString:@"npm test\u2028plain\u2029"]);
+  XCTAssertEqual([self styleOf:@"مرحبا" in:output].paragraphSpacing, 0);
+  XCTAssertEqual([self styleOf:@"npm" in:output].paragraphSpacing, 0);
+  XCTAssertEqual([self styleOf:@"شكرا" in:output].paragraphSpacing, 8);
+}
+
+- (void)testCopyLeavesOutTheMarksThatGiveLinesADirection
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  EnrichedMarkdownInternalText *view = [[EnrichedMarkdownInternalText alloc] initWithConfig:config];
+  NSString *text =
+      [NSString stringWithFormat:@"%@مرحبا\u2029%@npm test\u2028\u200Eauthored", kRightToLeftLine, kLeftToRightLine];
+  view.textView.attributedText = [[NSAttributedString alloc] initWithString:text];
+  view.onSelectionCopy = [self recorder];
+
+  view.textView.selectedRange = NSMakeRange(0, text.length);
+  [view.textView copy:nil];
+  XCTAssertEqualObjects(_copies.lastObject[@"text"], @"مرحبا\u2028npm test\u2028\u200Eauthored");
+
+  NSUInteger insideMark = [text rangeOfString:kLeftToRightLine].location + 1;
+  view.textView.selectedRange = NSMakeRange(insideMark, NSMaxRange([text rangeOfString:@"npm test"]) - insideMark);
+  [view.textView copy:nil];
+  XCTAssertEqualObjects(_copies.lastObject[@"text"], @"npm test");
+  XCTAssertEqualObjects(_markdowns.lastObject, @"npm test");
 }
 
 - (void)testCopyKeyCommandReportsPlainText

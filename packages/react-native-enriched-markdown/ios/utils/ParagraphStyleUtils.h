@@ -62,6 +62,8 @@ void ENRMApplyLineHeightToParagraphStyle(NSMutableParagraphStyle *style, CGFloat
 
 NSMutableParagraphStyle *getOrCreateParagraphStyle(NSMutableAttributedString *output, NSUInteger index);
 void applyParagraphSpacingAfter(NSMutableAttributedString *output, NSUInteger start, CGFloat marginBottom);
+/// For a block whose lines are paragraphs of their own (ENRMLineMarks.h): its margin goes below the last one only.
+void ENRMKeepSpacingBelowLastLine(NSMutableAttributedString *output, NSUInteger start);
 NSUInteger applyParagraphSpacingBefore(NSMutableAttributedString *output, NSRange range, CGFloat marginTop);
 NSUInteger applyBlockSpacingBefore(NSMutableAttributedString *output, NSUInteger insertionPoint, CGFloat marginTop);
 void applyBlockSpacingAfter(NSMutableAttributedString *output, CGFloat marginBottom);

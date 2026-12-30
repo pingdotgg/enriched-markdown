@@ -8,6 +8,7 @@
 #import "ENRMImageAttachment.h"
 #import "ENRMLaidOutSize.h"
 #import "ENRMLatexErrorCoordinator.h"
+#import "ENRMLineMarks.h"
 #import "ENRMLinkContextMenus.h"
 #import "ENRMLinkRegexProps.h"
 #import "ENRMMarkdownParser.h"
@@ -430,8 +431,8 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
     if (!owner)
       return;
     NSAttributedString *text = owner->_textView.textStorage;
-    ENRMCopySelection([text attributedSubstringFromRange:range], range,
-                      markdownForRange(text, range, owner->_cachedMarkdown), owner -> _config,
+    ENRMCopySelection(ENRMSelectionWithoutLineMarks(text, range), range,
+                      markdownForRange(text, range, owner->_cachedMarkdown), owner->_config,
                       [owner selectionCopyHandler]);
   };
 #if !TARGET_OS_OSX

@@ -2,6 +2,7 @@
 #import "ENRMAccessibilityLabels.h"
 #import "ENRMContextMenuTextView+macOS.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMLineMarks.h"
 #import "ENRMMarkdownTextView.h"
 #import "ENRMSpoilerOverlayManager.h"
 #import "ENRMTextRenderer.h"
@@ -51,8 +52,8 @@
     if (!owner)
       return;
     NSAttributedString *text = owner->_textView.textStorage;
-    ENRMCopySelection([text attributedSubstringFromRange:range], range,
-                      extractMarkdownFromAttributedString(text, range), owner -> _config, owner.onSelectionCopy);
+    ENRMCopySelection(ENRMSelectionWithoutLineMarks(text, range), range,
+                      extractMarkdownFromAttributedString(text, range), owner->_config, owner.onSelectionCopy);
   };
 #if !TARGET_OS_OSX
   ENRMMarkdownTextView *markdownTextView = [[ENRMMarkdownTextView alloc] init];

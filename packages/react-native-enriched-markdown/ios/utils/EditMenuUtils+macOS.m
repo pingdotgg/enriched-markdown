@@ -1,4 +1,5 @@
 #import "ContextMenuUtils.h"
+#import "ENRMLineMarks.h"
 #import "ENRMMenuAction.h"
 #import "EditMenuUtils.h"
 #import "PasteboardUtils.h"
@@ -20,7 +21,7 @@ NSMenu *_Nullable buildEditMenuForSelection(NSAttributedString *attributedText, 
     return menu;
   }
 
-  NSAttributedString *selectedText = [attributedText attributedSubstringFromRange:range];
+  NSAttributedString *selectedText = ENRMSelectionWithoutLineMarks(attributedText, range);
   NSString *markdown = markdownForRange(attributedText, range, cachedMarkdown);
   NSArray<NSString *> *imageURLs = imageURLsInRange(attributedText, range);
 

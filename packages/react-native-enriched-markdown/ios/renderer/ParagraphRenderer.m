@@ -52,6 +52,7 @@
     start += offset;
   }
 
+  context.separatedLines = NO;
   [_rendererFactory renderChildrenOfNode:node into:output context:context];
 
   if (output.length <= start)
@@ -80,6 +81,9 @@
   }
 
   applyParagraphSpacingAfter(output, start, marginBottom);
+  if (context.separatedLines) {
+    ENRMKeepSpacingBelowLastLine(output, start);
+  }
 }
 
 @end
