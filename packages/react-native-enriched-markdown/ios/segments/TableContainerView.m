@@ -666,8 +666,6 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     ENRMTableIOSRowData *rowData = [[ENRMTableIOSRowData alloc] init];
     rowData.backgroundColor = [self backgroundColorForRowIsHeader:isHeaderRow bodyRowIndex:bodyRowIndex];
     rowData.cellTexts = [self attributedTextsForRow:rowCells];
-    rowData.cellSignatures = [rowCells valueForKey:@"signature"];
-    rowData.sourceCellTexts = [rowCells valueForKey:@"attributedText"];
     [rowDataArray addObject:rowData];
 
     if (!isHeaderRow) {
@@ -838,6 +836,21 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
       offset += [self renderedTextOfCell:_rows[r][c]].length + 1;
   }
   return offset;
+}
+
+- (nullable TableCellData *)cellAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return row < _rows.count && column < _rows[row].count ? _rows[row][column] : nil;
+}
+
+- (NSAttributedString *)sourceTextAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return [self cellAtRow:row column:column].attributedText;
+}
+
+- (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return [self cellAtRow:row column:column].signature;
 }
 
 - (NSArray<UIAction *> *)tableCopyActions

@@ -663,17 +663,9 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, ENR
 // copying a selection keeps its links, as it does in a paragraph.
 - (NSAttributedString *)editorTextAtRow:(NSUInteger)row column:(NSUInteger)column
 {
-  NSArray<NSAttributedString *> *sources = _tableRows[row].sourceCellTexts;
+  NSAttributedString *source = [self.table sourceTextAtRow:row column:column];
   // A revealed spoiler is only revealed in the drawn text.
-  if (column >= sources.count || ENRMTextHasSpoiler(sources[column]))
-    return _tableRows[row].cellTexts[column];
-  return sources[column];
-}
-
-- (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column
-{
-  NSArray<NSNumber *> *signatures = _tableRows[row].cellSignatures;
-  return column < signatures.count ? signatures[column].unsignedLongLongValue : 0;
+  return source && !ENRMTextHasSpoiler(source) ? source : _tableRows[row].cellTexts[column];
 }
 
 - (void)updateSelectionView
@@ -686,7 +678,7 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, ENR
     return;
   }
   NSAttributedString *text = [self editorTextAtRow:_selectedRow column:_selectedColumn];
-  uint64_t signature = [self cellSignatureAtRow:_selectedRow column:_selectedColumn];
+  uint64_t signature = [self.table cellSignatureAtRow:_selectedRow column:_selectedColumn];
   if (![_selectedText isEqualToAttributedString:text]) {
     if (!signature || signature != _selectedCellSignature || ![_selectedText.string isEqualToString:text.string]) {
       [self clearSelectionView];
@@ -780,7 +772,7 @@ static BOOL ENRMTableHitsGrabber(CGPoint point, CGRect caret, CGFloat grabberY, 
     // The text keeps NSLinkAttributeName for copying; draw links in their configured color, not the tint.
     _selectionView.linkTextAttributes = @{};
     _selectedText = [self editorTextAtRow:row column:column];
-    _selectedCellSignature = [self cellSignatureAtRow:row column:column];
+    _selectedCellSignature = [self.table cellSignatureAtRow:row column:column];
     _selectionView.attributedText = _selectedText;
     [host configureTableSelectionView:_selectionView];
     [self addSubview:_selectionView];

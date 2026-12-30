@@ -61,6 +61,10 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 - (NSArray<UIAction *> *)tableCopyActions;
 /// Where the cell under the selection starts in `renderedText`.
 - (NSUInteger)renderedOffsetOfSelectedCell;
+/// A cell's text with its links, which the grid's drawn text lacks. Nil without such a cell.
+- (nullable NSAttributedString *)sourceTextAtRow:(NSUInteger)row column:(NSUInteger)column;
+/// The signature of a cell's Markdown, 0 without such a cell.
+- (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column;
 - (void)copyTableToPasteboard;
 - (void)copyMarkdownToPasteboard;
 #endif

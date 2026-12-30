@@ -31,9 +31,6 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 
 @interface ENRMTableIOSRowData : NSObject
 @property (nonatomic, strong) NSArray<NSAttributedString *> *cellTexts;
-/// The cell texts with their links, for the selection editor. `cellTexts` is what the grid draws.
-@property (nonatomic, strong, nullable) NSArray<NSAttributedString *> *sourceCellTexts;
-@property (nonatomic, strong, nullable) NSArray<NSNumber *> *cellSignatures;
 @property (nonatomic, strong) UIColor *backgroundColor;
 @end
 
