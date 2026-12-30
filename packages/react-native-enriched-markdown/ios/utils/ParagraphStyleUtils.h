@@ -34,6 +34,7 @@ void ENRMApplyWritingDirectionToParagraphStyles(NSMutableAttributedString *outpu
 NSWritingDirection ENRMFirstStrongDirection(NSString *text);
 
 /// Paragraphs without a strong character fall back to `fallback`. Code blocks are skipped.
+/// A line that opens with a direction mark after a hard break has its own direction.
 void ENRMApplyFirstStrongParagraphDirections(NSMutableAttributedString *output, NSWritingDirection fallback);
 
 /// Falls back to the app's UI layout direction when the style is missing or Natural.

@@ -124,11 +124,50 @@ void ENRMApplyWritingDirectionMode(NSMutableAttributedString *output, ENRMWritin
   }
 }
 
+// TextKit has one direction per paragraph, so a hard break followed by a direction mark, which asks for
+// a line of its own direction, becomes a paragraph separator. The block's margin stays below its last line.
+static void ENRMSplitMarkedLines(NSMutableAttributedString *output)
+{
+  NSString *string = output.string;
+  NSUInteger length = output.length;
+  NSUInteger scanned = 0;
+  while (scanned < length) {
+    NSRange lineBreak = [string rangeOfString:@"\u2028"
+                                      options:NSLiteralSearch
+                                        range:NSMakeRange(scanned, length - scanned)];
+    NSUInteger next = NSMaxRange(lineBreak);
+    if (lineBreak.location == NSNotFound || next >= length) {
+      return;
+    }
+    unichar mark = [string characterAtIndex:next];
+    if (mark != 0x200E && mark != 0x200F) {
+      scanned = next;
+      continue;
+    }
+    NSUInteger start = [string paragraphRangeForRange:NSMakeRange(lineBreak.location, 0)].location;
+    [output replaceCharactersInRange:lineBreak withString:@"\u2029"];
+    [output enumerateAttribute:NSParagraphStyleAttributeName
+                       inRange:NSMakeRange(start, next - start)
+                       options:0
+                    usingBlock:^(NSParagraphStyle *style, NSRange range, BOOL *stop) {
+                      if (style.paragraphSpacing == 0) {
+                        return;
+                      }
+                      NSMutableParagraphStyle *updated = [style mutableCopy];
+                      updated.paragraphSpacing = 0;
+                      [output addAttribute:NSParagraphStyleAttributeName value:updated range:range];
+                    }];
+    string = output.string;
+    scanned = next;
+  }
+}
+
 void ENRMApplyFirstStrongParagraphDirections(NSMutableAttributedString *output, NSWritingDirection fallback)
 {
   if (output.length == 0) {
     return;
   }
+  ENRMSplitMarkedLines(output);
   NSString *string = output.string;
   NSUInteger length = string.length;
   NSUInteger position = 0;
