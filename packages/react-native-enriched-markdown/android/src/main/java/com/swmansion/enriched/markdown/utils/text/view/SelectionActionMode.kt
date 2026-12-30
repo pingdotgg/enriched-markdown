@@ -208,6 +208,15 @@ fun TextView.copySelection(
   return true
 }
 
+// At either end, the selection may have cut the number off.
+private val NUMBER_ISOLATE = Regex("\u2066(?=[0-9+\u2212(\\\\-]|\\z)|(?<=[0-9Z]|\\A)\u2069")
+
+/**
+ * The text without the invisible U+2066/U+2069 an app puts around a number to keep it in order in
+ * right-to-left prose, so a copied number is only its own characters. Other isolates stay.
+ */
+internal fun String.withoutNumberIsolates(): String = replace(NUMBER_ISOLATE, "")
+
 /** The clipboard service throws on a clip over the binder limit, so a large selection can fail. */
 private fun TextView.writeClip(clip: ClipData): Boolean {
   val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -234,7 +243,7 @@ private fun TextView.copyWithHTML(
       plainTextWithMarkdownLinks(selectedText)
     } else {
       selectedText.toString()
-    }
+    }.withoutNumberIsolates()
 
   val styleConfig =
     (this as? EnrichedMarkdownText)?.markdownStyle
@@ -251,7 +260,7 @@ private fun TextView.copyWithHTML(
         displayMetrics.scaledDensity,
         displayMetrics.density,
         isRTL,
-      )
+      ).withoutNumberIsolates()
     if (writeClip(ClipData.newHtmlText("EnrichedMarkdown", plainText, html))) return plainText
     // The HTML can be what took the clip over the limit, so plain text may still fit.
   }
@@ -259,7 +268,7 @@ private fun TextView.copyWithHTML(
 }
 
 private fun TextView.copyMarkdownToClipboard(): String? {
-  val markdown = MarkdownExtractor.getMarkdownForSelection(this) ?: return null
+  val markdown = MarkdownExtractor.getMarkdownForSelection(this)?.withoutNumberIsolates() ?: return null
   return markdown.takeIf { writeClip(ClipData.newPlainText("Markdown", markdown)) }
 }
 

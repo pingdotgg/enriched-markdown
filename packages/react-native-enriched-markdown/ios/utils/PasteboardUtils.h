@@ -22,6 +22,11 @@ void copyStringToPasteboard(NSString *string);
 /// Copies a { UTI → NSString | NSData } dictionary to the platform pasteboard.
 void copyItemsToPasteboard(NSDictionary<NSString *, id> *items);
 
+/// `text` without the invisible U+2066/U+2069 an app puts around a number to keep it in order in
+/// right-to-left prose, so a copied number is only its own characters. Other isolates stay.
+NSString *_Nullable ENRMStringWithoutNumberIsolates(NSString *_Nullable text);
+NSAttributedString *ENRMAttributedStringWithoutNumberIsolates(NSAttributedString *text);
+
 /// Plain text with each link as `[label](url)` (`copyLinksAs: 'markdown'`).
 NSString *ENRMPlainTextWithMarkdownLinks(NSAttributedString *text);
 

@@ -92,6 +92,24 @@ static void ENRMPerform(UIAction *action)
   XCTAssertEqualObjects([UIPasteboard generalPasteboard].string, @"42");
 }
 
+- (void)testCopyLeavesOutTheIsolatesAroundNumbers
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  NSAttributedString *text =
+      [[NSAttributedString alloc] initWithString:@"[\u2066-1\u2069] \u20662026-12-30\u2069 \u2066abc\u2069"];
+
+  copyAttributedStringToPasteboard(text, @"**\u2066-1\u2069**", config);
+
+  UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+  XCTAssertEqualObjects(pasteboard.string, @"[-1] 2026-12-30 \u2066abc\u2069");
+  id markdown = [pasteboard valueForPasteboardType:kUTIMarkdown];
+  if ([markdown isKindOfClass:[NSData class]])
+    markdown = [[NSString alloc] initWithData:markdown encoding:NSUTF8StringEncoding];
+  XCTAssertEqualObjects(markdown, @"**-1**");
+  // The number without the end of its isolate.
+  XCTAssertEqualObjects(ENRMStringWithoutNumberIsolates(@"\u2066-1"), @"-1");
+}
+
 // copyLinksAs: 'markdown' keeps each link's URL in the plain text, escaping only what would break it.
 - (void)testCopyLinksAsMarkdownWritesLinksIntoThePlainText
 {

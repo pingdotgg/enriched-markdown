@@ -52,6 +52,7 @@ import com.swmansion.enriched.markdown.utils.text.span.hasWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMethod
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
+import com.swmansion.enriched.markdown.utils.text.view.withoutNumberIsolates
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
@@ -884,13 +885,13 @@ class TableContainerView(
               row.map { cell -> Triple(cell.attributedText as CharSequence, cell.isHeader, cell.alignment) }
             }
           val html = HTMLGenerator.generateTableHTML(tableRows, styleConfig, displayMetrics.scaledDensity, displayMetrics.density)
-          clipboard.setPrimaryClip(ClipData.newHtmlText("Table", plainText, html))
+          clipboard.setPrimaryClip(ClipData.newHtmlText("Table", plainText.withoutNumberIsolates(), html.withoutNumberIsolates()))
         }
       }
       item(ContextMenuPopup.Icon.DOCUMENT, dynamicProps.copyAsMarkdownLabel) {
         // Built here, not on every apply: a streamed table is applied on every chunk.
         val tableMarkdown = buildMarkdownFromRows()
-        if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown))
+        if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown.withoutNumberIsolates()))
       }
     }
     return true

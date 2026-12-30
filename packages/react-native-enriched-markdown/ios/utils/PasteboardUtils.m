@@ -87,6 +87,44 @@ void copyItemsToPasteboard(NSDictionary<NSString *, id> *items)
 #endif
 }
 
+static NSRegularExpression *ENRMNumberIsolateRegex(void)
+{
+  static NSRegularExpression *regex;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    // At either end, the selection may have cut the number off.
+    regex =
+        [NSRegularExpression regularExpressionWithPattern:@"\\u2066(?=[0-9+\\u2212(\\\\-]|\\z)|(?<=[0-9Z]|\\A)\\u2069"
+                                                  options:0
+                                                    error:NULL];
+  });
+  return regex;
+}
+
+NSString *_Nullable ENRMStringWithoutNumberIsolates(NSString *_Nullable text)
+{
+  if (text.length == 0)
+    return text;
+  return [ENRMNumberIsolateRegex() stringByReplacingMatchesInString:text
+                                                            options:0
+                                                              range:NSMakeRange(0, text.length)
+                                                       withTemplate:@""];
+}
+
+NSAttributedString *ENRMAttributedStringWithoutNumberIsolates(NSAttributedString *text)
+{
+  NSArray<NSTextCheckingResult *> *matches = [ENRMNumberIsolateRegex() matchesInString:text.string
+                                                                               options:0
+                                                                                 range:NSMakeRange(0, text.length)];
+  if (matches.count == 0)
+    return text;
+  NSMutableAttributedString *result = [text mutableCopy];
+  for (NSTextCheckingResult *match in matches.reverseObjectEnumerator) {
+    [result deleteCharactersInRange:match.range];
+  }
+  return result;
+}
+
 /// Plain text with each link as `[label](url)`, for `copyLinksAs: 'markdown'`. Only what would break the link is
 /// escaped. Recognized links and autolinks (the label is the URL) stay as their text.
 NSString *ENRMPlainTextWithMarkdownLinks(NSAttributedString *text)
@@ -117,7 +155,8 @@ NSString *_Nullable copyAttributedStringToPasteboard(NSAttributedString *attribu
     return nil;
 
   // Expanded once here for the plain-text flavor; the exporters below then have nothing left to expand.
-  attributedString = ENRMAttributedStringByExpandingLinkPills(attributedString, NULL);
+  attributedString =
+      ENRMAttributedStringWithoutNumberIsolates(ENRMAttributedStringByExpandingLinkPills(attributedString, NULL));
 
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
 
@@ -126,7 +165,7 @@ NSString *_Nullable copyAttributedStringToPasteboard(NSAttributedString *attribu
   items[kUTIPlainText] = plainText;
 
   if (markdown.length > 0) {
-    items[kUTIMarkdown] = markdown;
+    items[kUTIMarkdown] = ENRMStringWithoutNumberIsolates(markdown);
   }
 
   if (styleConfig) {
