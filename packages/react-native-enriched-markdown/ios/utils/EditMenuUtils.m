@@ -15,6 +15,7 @@ void ENRMCopySelection(NSAttributedString *selectedText, NSRange range, NSString
 void ENRMCopySelectionString(NSString *text, NSString *format, NSRange range, NSString *_Nullable markdown,
                              ENRMSelectionCopyHandler _Nullable onSelectionCopy)
 {
+  text = ENRMStringWithoutNumberIsolates(text);
   copyStringToPasteboard(text);
   if (onSelectionCopy) {
     onSelectionCopy(text, format, range, markdown ?: @"");

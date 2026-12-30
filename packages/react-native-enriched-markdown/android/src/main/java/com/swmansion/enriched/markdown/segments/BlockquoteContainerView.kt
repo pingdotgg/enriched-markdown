@@ -24,6 +24,7 @@ import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.BreakStrategyUtils
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
+import com.swmansion.enriched.markdown.utils.text.view.withoutNumberIsolates
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
 import kotlin.math.ceil
 import kotlin.math.max
@@ -192,12 +193,12 @@ class BlockquoteContainerView(
       item(ContextMenuPopup.Icon.COPY, parentConfig.dynamicProps.copyLabel) {
         if (cachedPlainText.isNotEmpty()) {
           val text = if (parentConfig.dynamicProps.copiesLinksAsMarkdown) cachedLinkedPlainText else cachedPlainText
-          clipboard.setPrimaryClip(ClipData.newPlainText("Blockquote", text))
+          clipboard.setPrimaryClip(ClipData.newPlainText("Blockquote", text.withoutNumberIsolates()))
         }
       }
       item(ContextMenuPopup.Icon.DOCUMENT, parentConfig.dynamicProps.copyAsMarkdownLabel) {
         if (cachedMarkdown.isNotEmpty()) {
-          clipboard.setPrimaryClip(ClipData.newPlainText("Blockquote", cachedMarkdown))
+          clipboard.setPrimaryClip(ClipData.newPlainText("Blockquote", cachedMarkdown.withoutNumberIsolates()))
         }
       }
     }

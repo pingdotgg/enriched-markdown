@@ -809,13 +809,13 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 - (void)copyMarkdownToPasteboard
 {
   if (_cachedMarkdown.length > 0) {
-    copyStringToPasteboard(_cachedMarkdown);
+    copyStringToPasteboard(ENRMStringWithoutNumberIsolates(_cachedMarkdown));
   }
 }
 
 - (void)copyTableToPasteboard
 {
-  NSString *plainText = [self buildPlainTextFromRows];
+  NSString *plainText = ENRMStringWithoutNumberIsolates([self buildPlainTextFromRows]);
   if (plainText.length == 0)
     return;
 
@@ -823,12 +823,12 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   items[kUTIPlainText] = plainText;
 
   if (_cachedMarkdown.length > 0) {
-    items[kUTIMarkdown] = _cachedMarkdown;
+    items[kUTIMarkdown] = ENRMStringWithoutNumberIsolates(_cachedMarkdown);
   }
 
   NSString *html = generateTableHTML([self rowDictionariesForHTML], self.config);
   if (html.length > 0) {
-    NSData *htmlData = [html dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *htmlData = [ENRMStringWithoutNumberIsolates(html) dataUsingEncoding:NSUTF8StringEncoding];
     if (htmlData)
       items[kUTIHTML] = htmlData;
   }

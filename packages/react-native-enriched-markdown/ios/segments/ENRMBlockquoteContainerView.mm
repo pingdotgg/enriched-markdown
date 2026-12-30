@@ -796,7 +796,7 @@ static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoi
 - (void)copyMarkdownToPasteboard
 {
   if (_cachedMarkdown.length > 0) {
-    copyStringToPasteboard(_cachedMarkdown);
+    copyStringToPasteboard(ENRMStringWithoutNumberIsolates(_cachedMarkdown));
   }
 }
 
@@ -804,9 +804,10 @@ static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoi
 {
   if (_cachedPlainText.length > 0) {
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
-    items[kUTIPlainText] = self.config.copyLinksAsMarkdown ? _cachedLinkedPlainText : _cachedPlainText;
+    items[kUTIPlainText] =
+        ENRMStringWithoutNumberIsolates(self.config.copyLinksAsMarkdown ? _cachedLinkedPlainText : _cachedPlainText);
     if (_cachedMarkdown.length > 0) {
-      items[kUTIMarkdown] = _cachedMarkdown;
+      items[kUTIMarkdown] = ENRMStringWithoutNumberIsolates(_cachedMarkdown);
     }
     copyItemsToPasteboard(items);
   }

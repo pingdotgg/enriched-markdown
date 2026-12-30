@@ -123,6 +123,26 @@ class SelectionCopyTest {
   }
 
   @Test
+  fun copyLeavesOutTheIsolatesAroundNumbers() {
+    val (view, copies) = styledTextSelecting(0, 0)
+    val shown = "[\u2066-1\u2069] \u2066+966 50 123 4567\u2069 \u2066abc\u2069"
+    view.text = shown
+    Selection.setSelection(view.text as Spannable, 0, shown.length)
+    clickMenuItem(view, "Copy")
+
+    val copied = "[-1] +966 50 123 4567 \u2066abc\u2069"
+    assertEquals(copied, copies.single().text)
+    assertEquals(copied, clipboardText())
+    assertFalse(clipboardHtml()!!, clipboardHtml()!!.contains("\u2066-"))
+
+    assertEquals("\u2066(hello)\u2069", "\u2066(hello)\u2069".withoutNumberIsolates())
+    assertEquals("\u2066item1\u2069", "\u2066item1\u2069".withoutNumberIsolates())
+    // The number without the end of its isolate, and the end alone.
+    assertEquals("-1", "\u2066-1".withoutNumberIsolates())
+    assertEquals(" x", "\u2069 x".withoutNumberIsolates())
+  }
+
+  @Test
   fun menuCopyReportsPlainText() {
     val (view, copies) = segmentSelecting(7, 9)
     clickMenuItem(view, "Copy")
