@@ -1,7 +1,7 @@
 #pragma once
 #import "ENRMDynamicBlockProps.h"
-#import "ENRMSpoilerOverlayView.h"
 #import "ENRMHighlightCoordinator.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "ENRMUIKit.h"
 #import "ParagraphStyleUtils.h"
 #import "StyleConfig.h"
@@ -56,6 +56,18 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 // ENRMDynamicBlockProps.
 @property (nonatomic, strong) ENRMDynamicBlockProps *dynamicProps;
 @property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
+
+#if !TARGET_OS_OSX
+- (NSArray<UIAction *> *)tableCopyActions;
+/// Where the cell under the selection starts in `renderedText`.
+- (NSUInteger)renderedOffsetOfSelectedCell;
+/// A cell's text with its links, which the grid's drawn text lacks. Nil without such a cell.
+- (nullable NSAttributedString *)sourceTextAtRow:(NSUInteger)row column:(NSUInteger)column;
+/// The signature of a cell's Markdown, 0 without such a cell.
+- (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column;
+- (void)copyTableToPasteboard;
+- (void)copyMarkdownToPasteboard;
+#endif
 
 @property (nonatomic, readonly) NSUInteger rowCount;
 

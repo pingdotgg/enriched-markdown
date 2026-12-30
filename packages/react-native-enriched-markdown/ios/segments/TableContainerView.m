@@ -19,6 +19,7 @@
 #import "ENRMTableGridView.h"
 #else
 #import "ENRMTableIOSGridView.h"
+#import "RenderedMarkdownSegment.h"
 #endif
 
 @interface TableCellData : NSObject
@@ -29,6 +30,9 @@
 @property (nonatomic, copy) NSString *markdownText;
 @property (nonatomic, assign) BOOL isHeader;
 @property (nonatomic, assign) NSTextAlignment alignment;
+#if !TARGET_OS_OSX
+@property (nonatomic, assign) uint64_t signature;
+#endif
 @end
 
 // The grids draw cell text with string drawing, which paints NSLinkAttributeName in the system link
@@ -187,6 +191,9 @@ static NSArray<NSArray<TableCellData *> *> *ENRMTableBuildRows(MarkdownASTNode *
       NSMutableArray<TableCellData *> *rowCells = [NSMutableArray array];
       for (MarkdownASTNode *cellNode in rowNode.children) {
         TableCellData *cell = [[TableCellData alloc] init];
+#if !TARGET_OS_OSX
+        cell.signature = ENRMSignatureForNode(cellNode);
+#endif
         cell.isHeader = isSectionHead || (cellNode.type == MarkdownNodeTypeTableHeaderCell);
         cell.alignment = ENRMTableTextAlignmentFromString(cellNode.attributes[@"align"]);
         cell.plainText = ENRMTablePlainTextFromNode(cellNode, NO);
@@ -317,9 +324,10 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   NSArray *_cachedAccessibilityElements;
 
   BOOL _imageRemeasurePending;
-  // Frame, in grid coordinates, of the link whose menu is being presented. Null for the table's own menu.
-  CGRect _linkMenuFrame;
 #if !TARGET_OS_OSX
+  uint64_t _tableSignature;
+  // Frame, in grid coordinates, of the link whose menu is being presented.
+  CGRect _linkMenuFrame;
   ENRMLinkMenuLift *_linkMenuLift;
 #endif
 }
@@ -335,6 +343,9 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     _dynamicProps = [[ENRMDynamicBlockProps alloc] init];
     _writingDirectionMode = ENRMWritingDirectionModeFirstStrong;
     _resolvedLayoutDirection = NSWritingDirectionLeftToRight;
+#if !TARGET_OS_OSX
+    _linkMenuFrame = CGRectNull;
+#endif
     [self setupScrollView];
   }
   return self;
@@ -378,6 +389,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   iosGridView.spoilerConfig = self.config;
   iosGridView.spoilerOverlay = _spoilerOverlay;
   __weak TableContainerView *weakSelf = self;
+  iosGridView.table = self;
   iosGridView.onLinkTap = ^(NSString *url) {
     TableContainerView *strongSelf = weakSelf;
     if (strongSelf && strongSelf.onLinkPress)
@@ -496,8 +508,14 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 
 - (void)applyTableNode:(MarkdownASTNode *)tableNode
 {
+#if TARGET_OS_OSX
   [[_gridContainer subviews] makeObjectsPerformSelector:@selector(removeFromSuperview)];
-
+#else
+  uint64_t previousSignature = _tableSignature;
+  _tableSignature = ENRMSignatureForNode(tableNode);
+  NSArray<NSNumber *> *previousWidths = _colWidths;
+  NSArray<NSNumber *> *previousHeights = _rowHeights;
+#endif
   NSUInteger colCount = 0;
   _rows = ENRMTableBuildRows(tableNode, self.config, self.allowFontScaling, self.maxFontSizeMultiplier,
                              _writingDirectionMode, _resolvedLayoutDirection, &colCount);
@@ -506,6 +524,11 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   _cachedAccessibilityElements = nil;
   [self computeLayout];
 #if !TARGET_OS_OSX
+  if (!CGRectIsNull(_linkMenuFrame) &&
+      (_tableSignature != previousSignature || ![_colWidths isEqualToArray:previousWidths] ||
+       ![_rowHeights isEqualToArray:previousHeights])) {
+    [self clearLinkMenuPreview];
+  }
   if (_shownColWidths.count != _colWidths.count) {
     [_widthsLink invalidate];
     _widthsLink = nil;
@@ -558,8 +581,9 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   if ([gridView hasHiddenSpoilerAtPoint:gridPoint]) {
     return YES;
   }
-  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:gridPoint];
-  return hit != nil && (hit.kind == ENRMTableIOSItemKindLink || includeImages);
+  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:gridPoint allowsNearestLink:YES];
+  return hit != nil &&
+         (hit.kind == ENRMTableIOSItemKindLink || (includeImages && hit.kind == ENRMTableIOSItemKindImage));
 }
 #endif
 
@@ -695,7 +719,8 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   }
 #if !TARGET_OS_OSX
   // The grid is about to change under the lifted link's image.
-  [_linkMenuLift end];
+  [self clearLinkMenuPreview];
+  [((ENRMTableIOSGridView *)_gridContainer).selectionView setNeedsDisplayFromCharacterIndex:0];
 #endif
   NSArray<NSNumber *> *oldColWidths = _colWidths;
   NSArray<NSNumber *> *oldRowHeights = _rowHeights;
@@ -725,6 +750,12 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 }
 
 #if !TARGET_OS_OSX
+- (void)clearLinkMenuPreview
+{
+  _linkMenuFrame = CGRectNull;
+  [_linkMenuLift end];
+}
+
 /// A link's menu lifts only the link, see `ENRMLinkMenuLift`; the table's own menu (no link
 /// frame) lifts the whole grid.
 - (UITargetedPreview *)linkPreviewForInteraction:(UIContextMenuInteraction *)interaction
@@ -771,7 +802,8 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
                         configurationForMenuAtLocation:(CGPoint)location
 {
-  ENRMTableIOSItemHit *link = [(ENRMTableIOSGridView *)_gridContainer linkAtPoint:location];
+  ENRMTableIOSGridView *grid = (ENRMTableIOSGridView *)_gridContainer;
+  ENRMTableIOSItemHit *link = [grid linkAtPoint:location];
   UIMenu *linkMenu = [self.dynamicProps.linkContextMenus menuForURL:link.url title:link.title];
   [_linkMenuLift end];
   // UIKit replaces a nil identifier with one of its own, so the frame tells the menus apart.
@@ -782,27 +814,65 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
                     previewProvider:nil
                      actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) { return linkMenu; }];
   }
-  if (!self.dynamicProps.enableBlockContextMenu) {
+  if (!self.dynamicProps.enableBlockContextMenu || [grid ownsCellInteractionAtPoint:location])
     return nil;
+  [self.dynamicProps.activeSelectionGrid clearSelectionView];
+  NSArray<UIAction *> *actions = [self tableActionsWithTitle:self.dynamicProps.menuCopyLabel
+                                               markdownTitle:self.dynamicProps.menuCopyAsMarkdownLabel];
+  return [UIContextMenuConfiguration configurationWithIdentifier:nil
+                                                 previewProvider:nil
+                                                  actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
+                                                    return [UIMenu menuWithChildren:actions];
+                                                  }];
+}
+
+- (NSUInteger)renderedOffsetOfSelectedCell
+{
+  ENRMTableIOSGridView *grid = (ENRMTableIOSGridView *)_gridContainer;
+  NSUInteger offset = 0;
+  for (NSUInteger r = 0; r < _rows.count && r <= grid.selectedRow; r++) {
+    NSUInteger count = r == grid.selectedRow ? MIN(grid.selectedColumn, _rows[r].count) : _rows[r].count;
+    for (NSUInteger c = 0; c < count; c++)
+      offset += [self renderedTextOfCell:_rows[r][c]].length + 1;
   }
-  return [UIContextMenuConfiguration
-      configurationWithIdentifier:nil
-                  previewProvider:nil
-                   actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
-                     UIAction *copyMarkdown =
-                         [UIAction actionWithTitle:self.dynamicProps.menuCopyAsMarkdownLabel
-                                             image:[RCTUIImage systemImageNamed:@"doc.text"]
-                                        identifier:nil
-                                           handler:^(__kindof UIAction *action) { [self copyMarkdownToPasteboard]; }];
+  return offset;
+}
 
-                     UIAction *copyPlainText =
-                         [UIAction actionWithTitle:self.dynamicProps.menuCopyLabel
-                                             image:[RCTUIImage systemImageNamed:@"doc.on.doc"]
-                                        identifier:nil
-                                           handler:^(__kindof UIAction *action) { [self copyTableToPasteboard]; }];
+- (nullable TableCellData *)cellAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return row < _rows.count && column < _rows[row].count ? _rows[row][column] : nil;
+}
 
-                     return [UIMenu menuWithTitle:@"" children:@[ copyPlainText, copyMarkdown ]];
-                   }];
+- (NSAttributedString *)sourceTextAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return [self cellAtRow:row column:column].attributedText;
+}
+
+- (uint64_t)cellSignatureAtRow:(NSUInteger)row column:(NSUInteger)column
+{
+  return [self cellAtRow:row column:column].signature;
+}
+
+- (NSArray<UIAction *> *)tableCopyActions
+{
+  if (!self.dynamicProps.enableBlockContextMenu)
+    return @[];
+  return [self tableActionsWithTitle:self.dynamicProps.menuCopyTableLabel
+                       markdownTitle:self.dynamicProps.menuCopyTableAsMarkdownLabel];
+}
+
+- (NSArray<UIAction *> *)tableActionsWithTitle:(NSString *)title markdownTitle:(NSString *)markdownTitle
+{
+  UIAction *copy = [UIAction actionWithTitle:title
+                                       image:[UIImage systemImageNamed:@"doc.on.doc"]
+                                  identifier:nil
+                                     handler:^(__kindof UIAction *action) { [self copyTableToPasteboard]; }];
+  return @[
+    copy, [UIAction actionWithTitle:markdownTitle
+                              image:[UIImage systemImageNamed:@"doc.text"]
+                         identifier:nil
+                            handler:^(__kindof UIAction *action) { [self copyMarkdownToPasteboard]; }]
+  ];
 }
 #endif // !TARGET_OS_OSX
 
@@ -891,6 +961,11 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   return @"table";
 }
 
+- (NSString *)renderedTextOfCell:(TableCellData *)cell
+{
+  return (self.config.copyLinksAsMarkdown ? cell.linkedPlainText : nil) ?: cell.plainText ?: @"";
+}
+
 - (NSString *)buildPlainTextFromRows
 {
   if (_rows.count == 0)
@@ -902,8 +977,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     NSMutableArray<NSString *> *rowContent = [NSMutableArray arrayWithCapacity:row.count];
 
     for (TableCellData *cell in row) {
-      NSString *text = (self.config.copyLinksAsMarkdown ? cell.linkedPlainText : nil) ?: cell.plainText;
-      [rowContent addObject:text ?: @""];
+      [rowContent addObject:[self renderedTextOfCell:cell]];
     }
 
     [result appendFormat:@"%@\n", [rowContent componentsJoinedByString:@"\t"]];

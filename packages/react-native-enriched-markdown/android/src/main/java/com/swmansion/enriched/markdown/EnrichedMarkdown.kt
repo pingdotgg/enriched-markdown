@@ -321,7 +321,7 @@ class EnrichedMarkdown(
       }
     }
 
-  private val dynamicProps = DynamicBlockProps()
+  private val dynamicProps = DynamicBlockProps().also { it.onSelectionCopy = ::forwardSelectionCopy }
 
   var enableBlockContextMenu: Boolean
     get() = dynamicProps.enableBlockContextMenu
@@ -562,6 +562,7 @@ class EnrichedMarkdown(
   fun setIsSelectable(value: Boolean) {
     if (selectable == value) return
     selectable = value
+    dynamicProps.selectable = value
     segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
       it.setIsSelectable(value)
     }
@@ -570,12 +571,14 @@ class EnrichedMarkdown(
   fun setSelectionColor(color: Int?) {
     if (selectionColor == color) return
     selectionColor = color
+    dynamicProps.selectionColor = color
     applySelectionColorsToSegments()
   }
 
   fun setSelectionHandleColor(color: Int?) {
     if (selectionHandleColor == color) return
     selectionHandleColor = color
+    dynamicProps.selectionHandleColor = color
     applySelectionColorsToSegments()
   }
 
@@ -675,6 +678,8 @@ class EnrichedMarkdown(
 
   fun setContextMenuItems(items: List<String>) {
     contextMenuItemTexts = items
+    dynamicProps.contextMenuItemTexts = items
+    dynamicProps.onContextMenuItemPress = ::forwardContextMenuItemPress
     segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
       it.setContextMenuItems(items, ::forwardContextMenuItemPress)
     }
@@ -685,6 +690,7 @@ class EnrichedMarkdown(
     selectionMenuConfig = config
     dynamicProps.copyLabel = config.copyLabel
     dynamicProps.copyAsMarkdownLabel = config.copyAsMarkdownLabel
+    dynamicProps.selectionMenuConfig = config
     segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
       it.selectionMenuConfig = config
     }

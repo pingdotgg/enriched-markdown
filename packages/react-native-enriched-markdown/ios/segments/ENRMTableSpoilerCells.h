@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 NSArray<NSNumber *> *ENRMTableOffsets(NSArray<NSNumber *> *sizes);
+BOOL ENRMTextHasSpoiler(NSAttributedString *text);
 
 #ifdef __cplusplus
 }

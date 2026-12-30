@@ -3,6 +3,7 @@
 #include <TargetConditionals.h>
 #if !TARGET_OS_OSX
 
+#import "ENRMMarkdownTextView.h"
 #import "ENRMSpoilerOverlayView.h"
 #import <UIKit/UIKit.h>
 
@@ -15,12 +16,13 @@ typedef void (^ENRMTableIOSLinkBlock)(NSString *url);
 typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
   ENRMTableIOSItemKindLink,
   ENRMTableIOSItemKindImage,
+  ENRMTableIOSItemKindText,
 };
 
 /// An interactive item found under a point of the grid.
 @interface ENRMTableIOSItemHit : NSObject
 @property (nonatomic, assign) ENRMTableIOSItemKind kind;
-@property (nonatomic, copy) NSString *url;
+@property (nonatomic, copy, nullable) NSString *url;
 /// The link's visible label, or an image's alt text.
 @property (nonatomic, copy, nullable) NSString *title;
 /// The item's frame in grid coordinates.
@@ -32,10 +34,23 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 @property (nonatomic, strong) UIColor *backgroundColor;
 @end
 
+@class TableContainerView;
+
+/// The native text view placed over the touched cell, so that UIKit owns its selection and edit menu.
+@interface ENRMTableCellTextView : ENRMMarkdownTextView
+@property (nonatomic, weak) TableContainerView *table;
+@end
+
 /// Draws the entire table grid in a single drawRect: pass, avoiding
 /// per-cell UITextView allocation and the TextKit layout storms that
 /// cause multi-second main-thread hangs on large tables.
 @interface ENRMTableIOSGridView : UIView
+@property (nonatomic, weak) TableContainerView *table;
+@property (nonatomic, readonly, nullable) ENRMTableCellTextView *selectionView;
+@property (nonatomic, readonly) NSUInteger selectedRow;
+@property (nonatomic, readonly) NSUInteger selectedColumn;
+- (void)clearSelectionView;
+- (BOOL)ownsCellInteractionAtPoint:(CGPoint)point;
 
 @property (nonatomic, copy, nullable) ENRMTableIOSLinkBlock onLinkTap;
 @property (nonatomic, copy, nullable) ENRMTableIOSLinkBlock onLinkLongTap;
@@ -45,7 +60,7 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 @property (nonatomic, copy, nullable) BOOL (^hasLinkContextMenu)(NSString *url);
 - (nullable ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point;
 /// The link or image under a point of the grid, if any.
-- (nullable ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point;
+- (nullable ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point allowsNearestLink:(BOOL)allowsNearestLink;
 /// Whether a tap at a point of the grid would reveal a spoiler.
 - (BOOL)hasHiddenSpoilerAtPoint:(CGPoint)point;
 

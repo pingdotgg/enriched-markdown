@@ -60,7 +60,7 @@
 @end
 #endif
 
-static BOOL ENRMTextHasSpoiler(NSAttributedString *text)
+BOOL ENRMTextHasSpoiler(NSAttributedString *text)
 {
   __block BOOL found = NO;
   [text enumerateAttribute:SpoilerAttributeName

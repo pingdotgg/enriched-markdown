@@ -38,7 +38,7 @@ static void ENRMCollectBitmapViews(UIView *view, NSMutableArray<UIView *> *views
   static NSSet<NSString *> *names;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    names = [NSSet setWithArray:@[ @"ENRMCodeBlockHeaderLabelView", @"ENRMTableIOSGridView" ]];
+    names = [NSSet setWithArray:@[ @"ENRMCodeBlockHeaderLabelView", @"ENRMTableGridDrawingView" ]];
   });
   if ([names containsObject:NSStringFromClass([view class])]) {
     [views addObject:view];

@@ -84,7 +84,7 @@ static id ENRMFindSubview(UIView *view, Class cls)
 {
   for (CGFloat y = 1; y < _grid.bounds.size.height; y += 2) {
     for (CGFloat x = 1; x < _grid.bounds.size.width; x += 2) {
-      ENRMTableIOSItemHit *hit = [_grid itemAtPoint:CGPointMake(x, y)];
+      ENRMTableIOSItemHit *hit = [_grid itemAtPoint:CGPointMake(x, y) allowsNearestLink:NO];
       if (hit && hit.kind == kind) {
         return hit;
       }

@@ -1,6 +1,5 @@
 package com.swmansion.enriched.markdown.segments
 
-import android.animation.ObjectAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,7 +22,6 @@ import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.widget.AppCompatImageButton
@@ -36,7 +34,6 @@ import com.swmansion.enriched.markdown.styles.CodeBlockStyle
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.CodeBlockHighlighter
 import com.swmansion.enriched.markdown.utils.common.CodeBlockNode
-import com.swmansion.enriched.markdown.utils.common.isReducedMotionEnabled
 import com.swmansion.enriched.markdown.utils.text.extensions.applyCodeBlockTextStyle
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.views.CheckmarkGlyph
@@ -183,11 +180,7 @@ class CodeBlockContainerView(
 
   // A main-looper handler rather than View.postDelayed, which defers work until attach.
   private val copyFeedbackHandler = Handler(Looper.getMainLooper())
-  private val endCopyFeedback =
-    Runnable {
-      resetCopyFeedback()
-      if (!copyButton.isPressed) copyButton.fadeIn()
-    }
+  private val endCopyFeedback = Runnable { resetCopyFeedback() }
 
   internal val showsCopyFeedback: Boolean get() = copyIcon.showsCheckmark
 
@@ -450,43 +443,9 @@ class CodeBlockContainerView(
   private open class HeaderButton(
     context: Context,
   ) : AppCompatImageButton(context) {
-    private var fade: ObjectAnimator? = null
-
     init {
       background = null
       scaleType = ImageView.ScaleType.CENTER
-    }
-
-    override fun setPressed(pressed: Boolean) {
-      val changed = pressed != isPressed
-      super.setPressed(pressed)
-      if (!changed) return
-      if (pressed) dim() else brighten()
-    }
-
-    override fun setEnabled(enabled: Boolean) {
-      super.setEnabled(enabled)
-      if (!enabled) isPressed = false
-    }
-
-    fun fadeIn() {
-      if (isReducedMotionEnabled(context)) return
-      dim()
-      brighten()
-    }
-
-    private fun dim() {
-      fade?.cancel()
-      alpha = HEADER_PRESSED_ALPHA
-    }
-
-    private fun brighten() {
-      fade =
-        ObjectAnimator.ofFloat(this, View.ALPHA, 1f).apply {
-          duration = HEADER_FADE_DURATION_MS
-          interpolator = DecelerateInterpolator()
-          start()
-        }
     }
   }
 
@@ -583,8 +542,6 @@ class CodeBlockContainerView(
   companion object {
     private const val HEADER_LABEL_SCALE = 0.85f
     internal const val COPY_FEEDBACK_DURATION_MS = 1500L
-    internal const val HEADER_PRESSED_ALPHA = 0.2f
-    internal const val HEADER_FADE_DURATION_MS = 400L
 
     // Drawable box for the copy glyph, as a multiple of the code font size.
     // iOS sizes the SF Symbol by point size (kENRMHeaderIconScale = 0.72) but
