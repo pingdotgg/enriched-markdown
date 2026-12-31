@@ -296,13 +296,14 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): LinkSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    val link = buffer.getSpans(offset, offset, LinkSpan::class.java).firstOrNull() ?: return null
-    val start = buffer.getSpanStart(link)
-    val end = buffer.getSpanEnd(link)
-    if (offset in start + 1 until end) return link
-    // At its edge, the cursor position also touches an image right beside the link, which keeps its own taps.
-    val image = findImageSpan(widget, buffer, event) ?: return link
-    return link.takeIf { buffer.getSpanStart(image) in start until end }
+    val links = buffer.getSpans(offset, offset, LinkSpan::class.java)
+    val first = links.firstOrNull() ?: return null
+    if (offset in buffer.getSpanStart(first) + 1 until buffer.getSpanEnd(first)) return first
+    // At its edge, the cursor position also touches what is right beside the link. A tap on an image
+    // there belongs to the link around that image, or to the image itself.
+    val image = findImageSpan(widget, buffer, event) ?: return first
+    val imageStart = buffer.getSpanStart(image)
+    return links.firstOrNull { imageStart in buffer.getSpanStart(it) until buffer.getSpanEnd(it) }
   }
 
   private fun findImageSpan(
@@ -311,11 +312,17 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): ImageSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    val images = buffer.getSpans(offset, offset, ImageSpan::class.java)
-    if (images.isEmpty()) return null
-    // A cursor position between two characters touches both, so pick the image that was tapped.
-    val tapped = nearestCharOffset(widget, event) ?: return null
-    return images.firstOrNull { tapped in buffer.getSpanStart(it) until buffer.getSpanEnd(it) }
+    val layout = widget.layout ?: return null
+    val x = event.x - widget.totalPaddingLeft + widget.scrollX
+    // A cursor position between two characters touches both, so the tap has to be on the image itself.
+    return buffer.getSpans(offset, offset, ImageSpan::class.java).firstOrNull { image ->
+      val start = buffer.getSpanStart(image)
+      if (layout.getLineForOffset(start) != layout.getLineForOffset(offset)) return@firstOrNull false
+      val edge = layout.getPrimaryHorizontal(start)
+      val width = image.getSize(layout.paint, buffer, start, buffer.getSpanEnd(image), null)
+      val left = if (layout.isRtlCharAt(start)) edge - width else edge
+      x >= left && x <= left + width
+    }
   }
 
   private fun imagePressHost(widget: View): ImagePressHost? {

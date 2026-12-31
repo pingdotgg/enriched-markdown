@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
+import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleConfig
 import com.swmansion.enriched.markdown.test.TestAstFactory.image
@@ -43,12 +44,11 @@ class AdjacentImagePressTest {
     }
   }
 
-  private val view =
+  private fun laidOutView(vararg content: MarkdownASTNode) =
     EnrichedMarkdownInternalText(context).also { view ->
-      val content = paragraph(text("Icons: "), image(RED), image(BLUE), link(WIKI, text("Wiki")))
       val renderer = Renderer().apply { configure(styleConfig(), context) }
       Host(context).addView(view, ViewGroup.LayoutParams(WIDTH, ViewGroup.LayoutParams.WRAP_CONTENT))
-      view.applyStyledText(renderer.renderContent(listOf(content), onLinkPress = { pressed.add(it) }))
+      view.applyStyledText(renderer.renderContent(listOf(paragraph(*content)), onLinkPress = { pressed.add(it) }))
       view.measure(
         View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
@@ -56,8 +56,9 @@ class AdjacentImagePressTest {
       view.layout(0, 0, WIDTH, view.measuredHeight)
     }
 
-  /** Taps the character at [offset], [fraction] of the way across it. */
+  /** Taps the character at [offset], [fraction] of the way from its leading to its trailing edge. */
   private fun tap(
+    view: EnrichedMarkdownInternalText,
     offset: Int,
     fraction: Float,
   ): List<String> {
@@ -74,12 +75,33 @@ class AdjacentImagePressTest {
     return pressed.toList()
   }
 
+  private fun tapBothHalves(
+    view: EnrichedMarkdownInternalText,
+    vararg offsets: Int,
+  ) = offsets.flatMap { tap(view, it, 0.25f) + tap(view, it, 0.75f) }
+
   @Test
   fun aTapGoesToTheImageOrLinkUnderIt() {
+    val view = laidOutView(text("Icons: "), image(RED), image(BLUE), link(WIKI, text("Wiki")))
     val red = "Icons: ".length
-    val taps = listOf(red, red + 1, red + 2).flatMap { listOf(tap(it, 0.25f), tap(it, 0.75f)) }
 
-    assertEquals(listOf(RED, RED, BLUE, BLUE, WIKI, WIKI).map(::listOf), taps)
+    assertEquals(listOf(RED, RED, BLUE, BLUE, WIKI, WIKI), tapBothHalves(view, red, red + 1, red + 2))
+  }
+
+  @Test
+  fun aTapOnALinkedImageOpensItsOwnLink() {
+    val view = laidOutView(text("Icons: "), link(WIKI, image(RED)), link(DOCS, image(BLUE)))
+    val red = "Icons: ".length
+
+    assertEquals(listOf(WIKI, WIKI, DOCS, DOCS), tapBothHalves(view, red, red + 1))
+  }
+
+  @Test
+  fun anImageInTextOfTheOtherDirectionTakesTaps() {
+    val before = "Icons: \u05D0\u05D1"
+    val view = laidOutView(text(before), image(RED), text("\u05D2\u05D3 end"))
+
+    assertEquals(listOf(RED, RED), tapBothHalves(view, before.length))
   }
 
   private companion object {
@@ -87,6 +109,7 @@ class AdjacentImagePressTest {
     const val RED = "test://red"
     const val BLUE = "test://blue"
     const val WIKI = "https://example.com/wiki"
+    const val DOCS = "https://example.com/docs"
     const val WIDTH = 1000
   }
 }
