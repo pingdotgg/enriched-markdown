@@ -296,7 +296,13 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): LinkSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    return buffer.getSpans(offset, offset, LinkSpan::class.java).firstOrNull()
+    val link = buffer.getSpans(offset, offset, LinkSpan::class.java).firstOrNull() ?: return null
+    val start = buffer.getSpanStart(link)
+    val end = buffer.getSpanEnd(link)
+    if (offset in start + 1 until end) return link
+    // At its edge, the cursor position also touches an image right beside the link, which keeps its own taps.
+    val image = findImageSpan(widget, buffer, event) ?: return link
+    return link.takeIf { buffer.getSpanStart(image) in start until end }
   }
 
   private fun findImageSpan(
@@ -305,7 +311,11 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): ImageSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    return buffer.getSpans(offset, offset, ImageSpan::class.java).firstOrNull()
+    val images = buffer.getSpans(offset, offset, ImageSpan::class.java)
+    if (images.isEmpty()) return null
+    // A cursor position between two characters touches both, so pick the image that was tapped.
+    val tapped = nearestCharOffset(widget, event) ?: return null
+    return images.firstOrNull { tapped in buffer.getSpanStart(it) until buffer.getSpanEnd(it) }
   }
 
   private fun imagePressHost(widget: View): ImagePressHost? {
