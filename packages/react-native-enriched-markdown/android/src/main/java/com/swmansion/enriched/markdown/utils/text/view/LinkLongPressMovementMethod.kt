@@ -296,7 +296,14 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): LinkSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    return buffer.getSpans(offset, offset, LinkSpan::class.java).firstOrNull()
+    val links = buffer.getSpans(offset, offset, LinkSpan::class.java)
+    val first = links.firstOrNull() ?: return null
+    if (offset in buffer.getSpanStart(first) + 1 until buffer.getSpanEnd(first)) return first
+    // At its edge, the cursor position also touches what is right beside the link. A tap on an image
+    // there belongs to the link around that image, or to the image itself.
+    val image = findImageSpan(widget, buffer, event) ?: return first
+    val imageStart = buffer.getSpanStart(image)
+    return links.firstOrNull { imageStart in buffer.getSpanStart(it) until buffer.getSpanEnd(it) }
   }
 
   private fun findImageSpan(
@@ -305,7 +312,17 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
     event: MotionEvent,
   ): ImageSpan? {
     val offset = charOffsetAt(widget, event) ?: return null
-    return buffer.getSpans(offset, offset, ImageSpan::class.java).firstOrNull()
+    val layout = widget.layout ?: return null
+    val x = event.x - widget.totalPaddingLeft + widget.scrollX
+    // A cursor position between two characters touches both, so the tap has to be on the image itself.
+    return buffer.getSpans(offset, offset, ImageSpan::class.java).firstOrNull { image ->
+      val start = buffer.getSpanStart(image)
+      if (layout.getLineForOffset(start) != layout.getLineForOffset(offset)) return@firstOrNull false
+      val edge = layout.getPrimaryHorizontal(start)
+      val width = image.getSize(layout.paint, buffer, start, buffer.getSpanEnd(image), null)
+      val left = if (layout.isRtlCharAt(start)) edge - width else edge
+      x >= left && x <= left + width
+    }
   }
 
   private fun imagePressHost(widget: View): ImagePressHost? {

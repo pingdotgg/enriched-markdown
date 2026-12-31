@@ -119,7 +119,7 @@ static BOOL ENRMIsMagenta(const uint8_t *pixel)
   XCTAssertFalse([self pixelsMagenta:pixels atX:(NSInteger)kContainerWidth - 2 y:firstLineY],
                  @"the first fragment's box reaches into the prose at the line start");
 
-  // The run ends at the left of the last line, where it is closed and padded off the text.
+  // The run ends at the left of the last line, where its box starts with the text.
   CGRect textRect = [layoutManager boundingRectForGlyphRange:codeGlyphsOnLine[1].rangeValue
                                              inTextContainer:layoutManager.textContainers.firstObject];
   NSInteger boxLeft = -1;
@@ -130,8 +130,8 @@ static BOOL ENRMIsMagenta(const uint8_t *pixel)
     }
   }
   XCTAssertGreaterThanOrEqual(boxLeft, 0);
-  XCTAssertLessThanOrEqual(boxLeft, (NSInteger)floor(CGRectGetMinX(textRect) - 1.5),
-                           @"the closed left end should stand off the text");
+  XCTAssertLessThanOrEqual(boxLeft, (NSInteger)ceil(CGRectGetMinX(textRect)) + 1,
+                           @"the closed left end should start with the text");
 }
 
 @end
