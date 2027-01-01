@@ -10,6 +10,9 @@ extern NSString *const TaskItemAttribute;
 extern NSString *const TaskCheckedAttribute;
 extern NSString *const TaskIndexAttribute;
 
+/// The text of a list item that has none, so that its marker has a line to draw on. Left out of copied Markdown.
+extern NSString *const ENRMEmptyListItemAnchor;
+
 @interface ENRMListMarkerDescriptor : NSObject
 @property (nonatomic, assign) BOOL isTask;
 @property (nonatomic, assign) BOOL isChecked;

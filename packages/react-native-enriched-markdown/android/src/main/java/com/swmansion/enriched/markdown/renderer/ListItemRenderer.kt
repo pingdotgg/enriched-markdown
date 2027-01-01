@@ -101,7 +101,11 @@ class ListItemRenderer(
       styleContext.listItemMarkerWidth = previousMarkerWidth
     }
 
-    if (builder.length == start || builder.substring(start).isBlank()) return
+    // A marker draws only on a line that is not blank, so an item without text gets an invisible character.
+    if (builder.substring(start).isBlank()) {
+      builder.insert(start, EMPTY_ITEM_ANCHOR)
+      factory.shiftDeferredSpans(start, EMPTY_ITEM_ANCHOR.length)
+    }
 
     styleContext.listItemStarts.add(start)
 
@@ -211,5 +215,10 @@ class ListItemRenderer(
     if (strikethrough) {
       builder.setSpan(StrikethroughSpan(), start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
     }
+  }
+
+  companion object {
+    /** Zero-width space: takes no room and, unlike a no-break space, is not whitespace. */
+    const val EMPTY_ITEM_ANCHOR = "\u200B"
   }
 }

@@ -4,6 +4,7 @@ import android.text.Spannable
 import android.text.style.UnderlineSpan
 import android.widget.TextView
 import com.swmansion.enriched.markdown.EnrichedMarkdownText
+import com.swmansion.enriched.markdown.renderer.ListItemRenderer
 import com.swmansion.enriched.markdown.spans.BaseListSpan
 import com.swmansion.enriched.markdown.spans.BaselineShiftSpan
 import com.swmansion.enriched.markdown.spans.BlockquoteSpan
@@ -155,6 +156,9 @@ object MarkdownExtractor {
     val blockquotePrefix = detectBlockquote(spannable, segmentStart, segmentEnd, state)
     val listPrefix = detectList(spannable, segmentStart, segmentEnd, state)
     var segment = applyInlineFormatting(spannable, segmentText, segmentStart, segmentEnd)
+    if (listPrefix != null && segment.trimEnd('\n') == ListItemRenderer.EMPTY_ITEM_ANCHOR) {
+      segment = segment.removePrefix(ListItemRenderer.EMPTY_ITEM_ANCHOR)
+    }
 
     if (result.isAtLineStart() && !segmentText.startsWith("\n")) {
       segment = buildBlockPrefix(blockquotePrefix, listPrefix) + segment
