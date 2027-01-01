@@ -96,6 +96,12 @@ class ClipboardExportTest {
   }
 
   @Test
+  fun emptyItemCopiesAsABareMarker() {
+    val markdown = exportMarkdown(unorderedList(listItem(paragraph(text("Milk"))), listItem(), listItem(paragraph(text("Eggs")))))
+    assertEquals("- Milk\n- \n- Eggs", markdown.trim())
+  }
+
+  @Test
   fun codeBlockAfterItemTextIsFencedUnderTheItem() {
     val markdown =
       exportMarkdown(

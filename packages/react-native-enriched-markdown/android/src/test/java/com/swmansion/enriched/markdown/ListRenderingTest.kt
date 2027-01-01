@@ -295,6 +295,15 @@ class ListRenderingTest {
     }
   }
 
+  @Test
+  fun itemsWithoutTextDrawTheirMarker() {
+    val style = listStyle()
+    val items = arrayOf(item(), listItem(), item(), listItem())
+    for (list in listOf(orderedList(*items, start = 1), unorderedList(*items))) {
+      assertEquals(4, drawMarkers(style, list).size)
+    }
+  }
+
   private fun assertMixedGaps(
     markers: List<MarkerGeometry>,
     shape: String,

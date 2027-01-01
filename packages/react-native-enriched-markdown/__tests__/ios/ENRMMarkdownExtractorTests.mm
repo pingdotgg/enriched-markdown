@@ -40,6 +40,18 @@
   XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), @"- **What**: next");
 }
 
+- (void)testEmptyListItemCopiesAsABareMarker
+{
+  NSDictionary *listAttrs = @{
+    ListDepthAttribute : @0,
+    ListTypeAttribute : @0,
+    ListItemNumberAttribute : @1,
+  };
+  NSAttributedString *text = [[NSAttributedString alloc] initWithString:ENRMEmptyListItemAnchor attributes:listAttrs];
+
+  XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), @"- ");
+}
+
 - (void)testAdjacentRunsWithDifferentFormattingStayWrappedSeparately
 {
   NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:@"ab"];

@@ -15,6 +15,7 @@ NSString *const ListItemMarkerStartAttribute = @"ListItemMarkerStart";
 NSString *const TaskItemAttribute = @"TaskItem";
 NSString *const TaskCheckedAttribute = @"TaskChecked";
 NSString *const TaskIndexAttribute = @"TaskIndex";
+NSString *const ENRMEmptyListItemAnchor = @"\u200B";
 
 @implementation ENRMListMarkerDescriptor
 @end
@@ -106,6 +107,12 @@ NSString *const TaskIndexAttribute = @"TaskIndex";
   } @finally {
     context.accumulatedIndent = prevIndent;
     context.listItemMarkerExtra = prevMarkerExtra;
+  }
+
+  // A marker draws on its item's line, so an item without text gets an invisible character to hold one.
+  if (output.length == startLocation) {
+    [output appendAttributedString:[[NSAttributedString alloc] initWithString:ENRMEmptyListItemAnchor
+                                                                   attributes:[context getTextAttributes]]];
   }
 
   // Ensure every list item ends with a newline to prevent paragraph merging

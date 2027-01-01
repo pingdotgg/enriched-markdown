@@ -358,7 +358,9 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                           return;
                         }
 
-                        NSString *segment = [NSString stringWithFormat:@"%@%@%@", inlineOpen, text, inlineClose];
+                        NSString *segment = [text isEqualToString:ENRMEmptyListItemAnchor]
+                                                ? @""
+                                                : [NSString stringWithFormat:@"%@%@%@", inlineOpen, text, inlineClose];
 
                         // Add block prefixes at line start
                         if (isAtLineStart(result)) {

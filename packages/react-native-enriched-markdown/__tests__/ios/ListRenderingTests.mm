@@ -165,6 +165,14 @@ static MarkdownASTNode *ENRMOrderedList(NSInteger start, NSUInteger count)
   }
 }
 
+- (void)testItemsWithoutTextKeepTheirMarker
+{
+  MarkdownASTNode *document = [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"1. Milk\n2.\n3. Eggs\n4."];
+  NSArray<ENRMListMarkerDescriptor *> *markers = [self markersForLists:document.children
+                                                                config:[[StyleConfig alloc] init]];
+  XCTAssertEqualObjects([markers valueForKey:@"number"], (@[ @1, @2, @3, @4 ]));
+}
+
 - (void)testMarkerMinimumWidthRemainsAFloor
 {
   StyleConfig *config = [[StyleConfig alloc] init];
