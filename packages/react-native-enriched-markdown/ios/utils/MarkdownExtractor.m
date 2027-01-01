@@ -344,7 +344,8 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         buildInlineDelimiters(isBold, isItalic, isMonospace, isStrikethrough, isUnderline,
                                               isSuperscript, isSubscript, isHighlight, linkURL, &inlineOpen,
                                               &inlineClose);
-                        if ([text isEqualToString:ENRMEmptyListItemAnchor]) {
+                        if (attrs[ListItemMarkerStartAttribute] && !linkURL &&
+                            [text isEqualToString:ENRMEmptyListItemAnchor]) {
                           text = @"";
                           inlineOpen = @"";
                           inlineClose = @"";

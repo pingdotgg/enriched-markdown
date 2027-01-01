@@ -46,6 +46,7 @@
     ListDepthAttribute : @0,
     ListTypeAttribute : @0,
     ListItemNumberAttribute : @1,
+    ListItemMarkerStartAttribute : @[],
   };
   NSAttributedString *text = [[NSAttributedString alloc] initWithString:ENRMEmptyListItemAnchor attributes:listAttrs];
 

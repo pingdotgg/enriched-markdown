@@ -155,12 +155,10 @@ object MarkdownExtractor {
   ) {
     val blockquotePrefix = detectBlockquote(spannable, segmentStart, segmentEnd, state)
     val listPrefix = detectList(spannable, segmentStart, segmentEnd, state)
-    var segment =
-      if (segmentText.trimEnd('\n') == ListItemRenderer.EMPTY_ITEM_ANCHOR) {
-        segmentText.removePrefix(ListItemRenderer.EMPTY_ITEM_ANCHOR)
-      } else {
-        applyInlineFormatting(spannable, segmentText, segmentStart, segmentEnd)
-      }
+    var segment = applyInlineFormatting(spannable, segmentText, segmentStart, segmentEnd)
+    if (listPrefix != null && segment.trimEnd('\n') == ListItemRenderer.EMPTY_ITEM_ANCHOR) {
+      segment = segment.removePrefix(ListItemRenderer.EMPTY_ITEM_ANCHOR)
+    }
 
     if (result.isAtLineStart() && !segmentText.startsWith("\n")) {
       segment = buildBlockPrefix(blockquotePrefix, listPrefix) + segment
