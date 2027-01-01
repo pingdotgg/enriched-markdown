@@ -52,6 +52,16 @@
   XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), @"- ");
 }
 
+- (void)testBoldItemStartingWithTheEmptyItemAnchorCopiesItsText
+{
+  NSMutableAttributedString *text = [[NSMutableAttributedString alloc]
+      initWithString:[ENRMEmptyListItemAnchor stringByAppendingString:@"foo"]
+          attributes:@{ListDepthAttribute : @0, NSFontAttributeName : [self enrmExtractorBoldFont]}];
+  [text addAttribute:ListItemMarkerStartAttribute value:@[] range:NSMakeRange(0, 1)];
+
+  XCTAssertEqualObjects(extractMarkdownFromAttributedString(text, NSMakeRange(0, text.length)), @"- **foo**");
+}
+
 - (void)testAdjacentRunsWithDifferentFormattingStayWrappedSeparately
 {
   NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:@"ab"];

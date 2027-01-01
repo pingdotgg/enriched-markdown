@@ -344,6 +344,11 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                         buildInlineDelimiters(isBold, isItalic, isMonospace, isStrikethrough, isUnderline,
                                               isSuperscript, isSubscript, isHighlight, linkURL, &inlineOpen,
                                               &inlineClose);
+                        if ([text isEqualToString:ENRMEmptyListItemAnchor]) {
+                          text = @"";
+                          inlineOpen = @"";
+                          inlineClose = @"";
+                        }
 
                         // Same formatting as the segment that still ends `result`: move its closing
                         // delimiters past this run's text instead of opening a new span.
@@ -358,9 +363,7 @@ NSString *_Nullable extractMarkdownFromAttributedString(NSAttributedString *attr
                           return;
                         }
 
-                        NSString *segment = [text isEqualToString:ENRMEmptyListItemAnchor]
-                                                ? @""
-                                                : [NSString stringWithFormat:@"%@%@%@", inlineOpen, text, inlineClose];
+                        NSString *segment = [NSString stringWithFormat:@"%@%@%@", inlineOpen, text, inlineClose];
 
                         // Add block prefixes at line start
                         if (isAtLineStart(result)) {
